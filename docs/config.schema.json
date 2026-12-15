@@ -45,7 +45,8 @@
         "log_level": {
           "anyOf": [
             {
-              "type": "string"
+              "type": "string",
+              "pattern": "^\\s*([Dd][Ee][Bb][Uu][Gg]|[Ii][Nn][Ff][Oo]|[Ww][Aa][Rr][Nn][Ii][Nn][Gg]|[Ee][Rr][Rr][Oo][Rr]|[Cc][Rr][Ii][Tt][Ii][Cc][Aa][Ll])?\\s*$"
             },
             {
               "type": "null"
@@ -123,8 +124,8 @@
         "only_after": {
           "anyOf": [
             {
-              "format": "date-time",
-              "type": "string"
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:?\\d{2})?)?$"
             },
             {
               "type": "null"
@@ -137,8 +138,8 @@
         "only_before": {
           "anyOf": [
             {
-              "format": "date-time",
-              "type": "string"
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:?\\d{2})?)?$"
             },
             {
               "type": "null"
@@ -278,7 +279,8 @@
             }
           ],
           "default": null,
-          "title": "Url"
+          "title": "Url",
+          "x-env": "TDL_SOURCES_<n>_URL"
         },
         "chat_id": {
           "anyOf": [
@@ -290,7 +292,8 @@
             }
           ],
           "default": null,
-          "title": "Chat Id"
+          "title": "Chat Id",
+          "x-env": "TDL_SOURCES_<n>_CHAT_ID"
         },
         "name": {
           "anyOf": [
@@ -302,19 +305,19 @@
             }
           ],
           "default": null,
-          "title": "Name"
+          "title": "Name",
+          "x-env": "TDL_SOURCES_<n>_NAME"
         },
         "filters": {
           "anyOf": [
             {
-              "$ref": "#/$defs/GlobalFilters"
+              "$ref": "#/$defs/SourceFilters"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
-          "x-env": "TDL_SOURCES_<n>_FILTERS_<FIELD>"
+          "default": null
         },
         "chat_username": {
           "anyOf": [
@@ -326,7 +329,8 @@
             }
           ],
           "default": null,
-          "title": "Chat Username"
+          "title": "Chat Username",
+          "x-env": "TDL_SOURCES_<n>_CHAT_USERNAME"
         },
         "chat_title_hint": {
           "anyOf": [
@@ -338,7 +342,8 @@
             }
           ],
           "default": null,
-          "title": "Chat Title Hint"
+          "title": "Chat Title Hint",
+          "x-env": "TDL_SOURCES_<n>_CHAT_TITLE_HINT"
         },
         "topic_id": {
           "anyOf": [
@@ -350,7 +355,8 @@
             }
           ],
           "default": null,
-          "title": "Topic Id"
+          "title": "Topic Id",
+          "x-env": "TDL_SOURCES_<n>_TOPIC_ID"
         }
       },
       "title": "SourceConfig",
@@ -359,14 +365,140 @@
         {
           "required": [
             "url"
-          ]
+          ],
+          "properties": {
+            "url": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         },
         {
           "required": [
             "chat_id"
-          ]
+          ],
+          "properties": {
+            "chat_id": {
+              "type": "integer"
+            }
+          }
         }
       ]
+    },
+    "SourceFilters": {
+      "description": "Global filter defaults for all sources.",
+      "properties": {
+        "extensions": {
+          "default": [
+            ".pdf",
+            ".epub",
+            ".mobi"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Extensions",
+          "type": "array",
+          "x-env": "TDL_SOURCES_<n>_FILTERS_EXTENSIONS"
+        },
+        "allow_archives": {
+          "default": false,
+          "title": "Allow Archives",
+          "type": "boolean",
+          "x-env": "TDL_SOURCES_<n>_FILTERS_ALLOW_ARCHIVES"
+        },
+        "archive_exts": {
+          "default": [
+            ".zip",
+            ".rar",
+            ".7z"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Archive Exts",
+          "type": "array",
+          "x-env": "TDL_SOURCES_<n>_FILTERS_ARCHIVE_EXTS"
+        },
+        "min_size": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Size",
+          "x-env": "TDL_SOURCES_<n>_FILTERS_MIN_SIZE"
+        },
+        "max_size": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Size",
+          "x-env": "TDL_SOURCES_<n>_FILTERS_MAX_SIZE"
+        },
+        "only_after": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:?\\d{2})?)?$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Only After",
+          "x-env": "TDL_SOURCES_<n>_FILTERS_ONLY_AFTER"
+        },
+        "only_before": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:?\\d{2})?)?$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Only Before",
+          "x-env": "TDL_SOURCES_<n>_FILTERS_ONLY_BEFORE"
+        },
+        "include_patterns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Include Patterns",
+          "type": "array",
+          "x-env": "TDL_SOURCES_<n>_FILTERS_INCLUDE_PATTERNS"
+        },
+        "exclude_patterns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Exclude Patterns",
+          "type": "array",
+          "x-env": "TDL_SOURCES_<n>_FILTERS_EXCLUDE_PATTERNS"
+        },
+        "include_photos": {
+          "default": false,
+          "title": "Include Photos",
+          "type": "boolean",
+          "x-env": "TDL_SOURCES_<n>_FILTERS_INCLUDE_PHOTOS"
+        }
+      },
+      "title": "SourceFilters",
+      "type": "object"
     }
   },
   "properties": {
@@ -377,10 +509,10 @@
       "x-env": "TDL_API_ID"
     },
     "api_hash": {
-      "minLength": 1,
       "title": "Api Hash",
       "type": "string",
-      "x-env": "TDL_API_HASH"
+      "x-env": "TDL_API_HASH",
+      "pattern": "\\S"
     },
     "phone_number": {
       "anyOf": [
@@ -509,19 +641,22 @@
       "default": "",
       "title": "Schedule Active Hours",
       "type": "string",
-      "x-env": "TDL_SCHEDULE_ACTIVE_HOURS"
+      "x-env": "TDL_SCHEDULE_ACTIVE_HOURS",
+      "pattern": "^\\s*$|^\\s*([01]?\\d|2[0-3]):[0-5]\\d-([01]?\\d|2[0-3]):[0-5]\\d(\\s*,\\s*([01]?\\d|2[0-3]):[0-5]\\d-([01]?\\d|2[0-3]):[0-5]\\d)*\\s*,?\\s*$"
     },
     "max_download_speed": {
       "default": "",
       "title": "Max Download Speed",
       "type": "string",
-      "x-env": "TDL_MAX_DOWNLOAD_SPEED"
+      "x-env": "TDL_MAX_DOWNLOAD_SPEED",
+      "pattern": "^$|^(?![\\s0.]*[A-Za-z/]*\\s*$)\\s*(\\d+(\\.\\d*)?|\\.\\d+)\\s*([Bb]|[KkMmGg][Bb])?(/[Ss])?\\s*$"
     },
     "min_free_space": {
       "default": "1GB",
       "title": "Min Free Space",
       "type": "string",
-      "x-env": "TDL_MIN_FREE_SPACE"
+      "x-env": "TDL_MIN_FREE_SPACE",
+      "pattern": "^\\s*0?\\s*$|^\\s*(\\d+(\\.\\d*)?|\\.\\d+)\\s*([Bb]|[KkMmGgTt][Bb])\\s*$"
     },
     "daemon": {
       "$ref": "#/$defs/DaemonConfig"
