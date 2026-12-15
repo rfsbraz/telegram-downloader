@@ -442,7 +442,8 @@ class TestCommandLine:
         assert parse_args(["--preview", "--json"]).json
 
     @pytest.mark.parametrize(
-        "argv", [["--validate", "--preview"], ["--report", "x.json"], ["--json"]]
+        "argv",
+        [["--validate", "--preview"], ["--report", "x.json"], ["--report", ""], ["--preview", "--report", ""], ["--json"]],
     )
     def test_invalid_combinations_are_rejected(self, argv):
         with pytest.raises(SystemExit) as exit_info:

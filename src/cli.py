@@ -38,6 +38,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.json and not (args.validate or args.preview):
         parser.error("--json needs --validate or --preview")
-    if args.report and not args.preview:
+    if args.report is not None and not args.preview:
         parser.error("--report needs --preview")
+    if args.report == "":
+        parser.error("--report needs a file path")
     return args
