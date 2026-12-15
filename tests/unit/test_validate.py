@@ -342,6 +342,7 @@ class TestMoreFailureModes:
         assert "[" in report["errors"][0]["message"]
 
     @pytest.mark.asyncio
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file permissions")
     async def test_session_that_a_real_run_could_not_update(self, tmp_path, monkeypatch):
         session = make_session(tmp_path)
         (tmp_path / "downloads").mkdir()
@@ -369,6 +370,7 @@ class TestMoreFailureModes:
         assert report["errors"] == []
 
     @pytest.mark.asyncio
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file permissions")
     @pytest.mark.parametrize("setting, path", [("download_dir", "download_dir"), ("session_dir", "session_dir")])
     async def test_directory_that_cannot_be_searched_is_a_report(self, setting, path, tmp_path, monkeypatch):
         locked = tmp_path / "locked"
