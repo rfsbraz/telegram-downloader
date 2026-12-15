@@ -1,0 +1,670 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rfsbraz.github.io/telegram-downloader/config.schema.json",
+  "title": "Config",
+  "description": "Main configuration schema.",
+  "$defs": {
+    "DaemonConfig": {
+      "description": "Daemon mode configuration for continuous operation.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean",
+          "x-env": "TDL_DAEMON_ENABLED"
+        },
+        "check_interval": {
+          "default": 300,
+          "maximum": 86400,
+          "minimum": 60,
+          "title": "Check Interval",
+          "type": "integer",
+          "x-env": "TDL_DAEMON_CHECK_INTERVAL"
+        },
+        "check_timeout": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check Timeout",
+          "x-env": "TDL_DAEMON_CHECK_TIMEOUT"
+        },
+        "health_file": {
+          "default": "/app/health_status.txt",
+          "format": "path",
+          "title": "Health File",
+          "type": "string",
+          "x-env": "TDL_DAEMON_HEALTH_FILE"
+        },
+        "log_level": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Log Level",
+          "x-env": "TDL_DAEMON_LOG_LEVEL"
+        }
+      },
+      "title": "DaemonConfig",
+      "type": "object"
+    },
+    "GlobalFilters": {
+      "description": "Global filter defaults for all sources.",
+      "properties": {
+        "extensions": {
+          "default": [
+            ".pdf",
+            ".epub",
+            ".mobi"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Extensions",
+          "type": "array",
+          "x-env": "TDL_GLOBAL_FILTERS_EXTENSIONS"
+        },
+        "allow_archives": {
+          "default": false,
+          "title": "Allow Archives",
+          "type": "boolean",
+          "x-env": "TDL_GLOBAL_FILTERS_ALLOW_ARCHIVES"
+        },
+        "archive_exts": {
+          "default": [
+            ".zip",
+            ".rar",
+            ".7z"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Archive Exts",
+          "type": "array",
+          "x-env": "TDL_GLOBAL_FILTERS_ARCHIVE_EXTS"
+        },
+        "min_size": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Size",
+          "x-env": "TDL_GLOBAL_FILTERS_MIN_SIZE"
+        },
+        "max_size": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Size",
+          "x-env": "TDL_GLOBAL_FILTERS_MAX_SIZE"
+        },
+        "only_after": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Only After",
+          "x-env": "TDL_GLOBAL_FILTERS_ONLY_AFTER"
+        },
+        "only_before": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Only Before",
+          "x-env": "TDL_GLOBAL_FILTERS_ONLY_BEFORE"
+        },
+        "include_patterns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Include Patterns",
+          "type": "array",
+          "x-env": "TDL_GLOBAL_FILTERS_INCLUDE_PATTERNS"
+        },
+        "exclude_patterns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Exclude Patterns",
+          "type": "array",
+          "x-env": "TDL_GLOBAL_FILTERS_EXCLUDE_PATTERNS"
+        },
+        "include_photos": {
+          "default": false,
+          "title": "Include Photos",
+          "type": "boolean",
+          "x-env": "TDL_GLOBAL_FILTERS_INCLUDE_PHOTOS"
+        }
+      },
+      "title": "GlobalFilters",
+      "type": "object"
+    },
+    "MetricsConfig": {
+      "description": "Prometheus /metrics endpoint configuration (issue #63).",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean",
+          "x-env": "TDL_METRICS_ENABLED"
+        },
+        "port": {
+          "default": 9184,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer",
+          "x-env": "TDL_METRICS_PORT"
+        }
+      },
+      "title": "MetricsConfig",
+      "type": "object"
+    },
+    "NotificationConfig": {
+      "description": "Notification delivery configuration.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean",
+          "x-env": "TDL_NOTIFICATIONS_ENABLED"
+        },
+        "detail_level": {
+          "default": "summary",
+          "enum": [
+            "minimal",
+            "summary",
+            "detailed"
+          ],
+          "title": "Detail Level",
+          "type": "string",
+          "x-env": "TDL_NOTIFICATIONS_DETAIL_LEVEL"
+        },
+        "throttle_seconds": {
+          "default": 60,
+          "maximum": 3600,
+          "minimum": 10,
+          "title": "Throttle Seconds",
+          "type": "integer",
+          "x-env": "TDL_NOTIFICATIONS_THROTTLE_SECONDS"
+        },
+        "discord_webhook_url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discord Webhook Url",
+          "x-env": "TDL_NOTIFICATIONS_DISCORD_WEBHOOK_URL"
+        },
+        "discord_username": {
+          "default": "Telegram Downloader",
+          "title": "Discord Username",
+          "type": "string",
+          "x-env": "TDL_NOTIFICATIONS_DISCORD_USERNAME"
+        },
+        "generic_webhook_url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generic Webhook Url",
+          "x-env": "TDL_NOTIFICATIONS_GENERIC_WEBHOOK_URL"
+        }
+      },
+      "title": "NotificationConfig",
+      "type": "object"
+    },
+    "SourceConfig": {
+      "description": "Source configuration for Telegram chats (multi-source format).",
+      "properties": {
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "chat_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chat Id"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "filters": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GlobalFilters"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "x-env": "TDL_SOURCES_<n>_FILTERS_<FIELD>"
+        },
+        "chat_username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chat Username"
+        },
+        "chat_title_hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chat Title Hint"
+        },
+        "topic_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Topic Id"
+        }
+      },
+      "title": "SourceConfig",
+      "type": "object",
+      "anyOf": [
+        {
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "required": [
+            "chat_id"
+          ]
+        }
+      ]
+    }
+  },
+  "properties": {
+    "api_id": {
+      "exclusiveMinimum": 0,
+      "title": "Api Id",
+      "type": "integer",
+      "x-env": "TDL_API_ID"
+    },
+    "api_hash": {
+      "minLength": 1,
+      "title": "Api Hash",
+      "type": "string",
+      "x-env": "TDL_API_HASH"
+    },
+    "phone_number": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Phone Number",
+      "x-env": "TDL_PHONE_NUMBER"
+    },
+    "test_mode": {
+      "default": false,
+      "title": "Test Mode",
+      "type": "boolean",
+      "x-env": "TDL_TEST_MODE"
+    },
+    "download_dir": {
+      "default": "/downloads",
+      "format": "path",
+      "title": "Download Dir",
+      "type": "string",
+      "x-env": "TDL_DOWNLOAD_DIR"
+    },
+    "session_dir": {
+      "default": "/app/.sessions",
+      "format": "path",
+      "title": "Session Dir",
+      "type": "string",
+      "x-env": "TDL_SESSION_DIR"
+    },
+    "log_file": {
+      "anyOf": [
+        {
+          "format": "path",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Log File",
+      "x-env": "TDL_LOG_FILE"
+    },
+    "flat_structure": {
+      "default": false,
+      "title": "Flat Structure",
+      "type": "boolean",
+      "x-env": "TDL_FLAT_STRUCTURE"
+    },
+    "track_downloads": {
+      "default": true,
+      "title": "Track Downloads",
+      "type": "boolean",
+      "x-env": "TDL_TRACK_DOWNLOADS"
+    },
+    "post_download_hook": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Post Download Hook",
+      "x-env": "TDL_POST_DOWNLOAD_HOOK"
+    },
+    "post_download_hook_timeout": {
+      "default": 300,
+      "maximum": 86400,
+      "minimum": 1,
+      "title": "Post Download Hook Timeout",
+      "type": "integer",
+      "x-env": "TDL_POST_DOWNLOAD_HOOK_TIMEOUT"
+    },
+    "max_download_attempts": {
+      "default": 5,
+      "minimum": 1,
+      "title": "Max Download Attempts",
+      "type": "integer",
+      "x-env": "TDL_MAX_DOWNLOAD_ATTEMPTS"
+    },
+    "verbosity": {
+      "default": "normal",
+      "enum": [
+        "quiet",
+        "normal",
+        "verbose"
+      ],
+      "title": "Verbosity",
+      "type": "string",
+      "x-env": "TDL_VERBOSITY"
+    },
+    "dry_run": {
+      "default": false,
+      "title": "Dry Run",
+      "type": "boolean",
+      "x-env": "TDL_DRY_RUN"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SourceConfig"
+      },
+      "title": "Sources",
+      "type": "array",
+      "x-env": "TDL_SOURCES_<n>_<FIELD>"
+    },
+    "global_filters": {
+      "$ref": "#/$defs/GlobalFilters"
+    },
+    "max_concurrent_downloads": {
+      "default": 1,
+      "maximum": 10,
+      "minimum": 1,
+      "title": "Max Concurrent Downloads",
+      "type": "integer",
+      "x-env": "TDL_MAX_CONCURRENT_DOWNLOADS"
+    },
+    "schedule_active_hours": {
+      "default": "",
+      "title": "Schedule Active Hours",
+      "type": "string",
+      "x-env": "TDL_SCHEDULE_ACTIVE_HOURS"
+    },
+    "max_download_speed": {
+      "default": "",
+      "title": "Max Download Speed",
+      "type": "string",
+      "x-env": "TDL_MAX_DOWNLOAD_SPEED"
+    },
+    "min_free_space": {
+      "default": "1GB",
+      "title": "Min Free Space",
+      "type": "string",
+      "x-env": "TDL_MIN_FREE_SPACE"
+    },
+    "daemon": {
+      "$ref": "#/$defs/DaemonConfig"
+    },
+    "notifications": {
+      "$ref": "#/$defs/NotificationConfig"
+    },
+    "metrics": {
+      "$ref": "#/$defs/MetricsConfig"
+    },
+    "chat_id": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Chat Id",
+      "x-env": "TDL_CHAT_ID"
+    },
+    "chat_username": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Chat Username",
+      "x-env": "TDL_CHAT_USERNAME"
+    },
+    "chat_title_hint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Chat Title Hint",
+      "x-env": "TDL_CHAT_TITLE_HINT"
+    },
+    "topics": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Topics",
+      "x-env": "TDL_TOPICS"
+    },
+    "state_file": {
+      "anyOf": [
+        {
+          "format": "path",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "State File",
+      "x-env": "TDL_STATE_FILE"
+    },
+    "max_downloads_per_run": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Max Downloads Per Run",
+      "type": "integer",
+      "x-env": "TDL_MAX_DOWNLOADS_PER_RUN"
+    },
+    "ebook_exts": {
+      "default": [
+        ".epub",
+        ".mobi",
+        ".pdf"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "title": "Ebook Exts",
+      "type": "array",
+      "x-env": "TDL_EBOOK_EXTS"
+    },
+    "allow_archives": {
+      "default": false,
+      "title": "Allow Archives",
+      "type": "boolean",
+      "x-env": "TDL_ALLOW_ARCHIVES"
+    },
+    "archive_exts": {
+      "default": [
+        ".zip",
+        ".rar",
+        ".7z"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "title": "Archive Exts",
+      "type": "array",
+      "x-env": "TDL_ARCHIVE_EXTS"
+    },
+    "max_retries": {
+      "default": 2,
+      "minimum": 1,
+      "title": "Max Retries",
+      "type": "integer",
+      "x-env": "TDL_MAX_RETRIES"
+    },
+    "base_delay": {
+      "default": 2,
+      "minimum": 1,
+      "title": "Base Delay",
+      "type": "integer",
+      "x-env": "TDL_BASE_DELAY"
+    },
+    "max_delay": {
+      "default": 60,
+      "minimum": 1,
+      "title": "Max Delay",
+      "type": "integer",
+      "x-env": "TDL_MAX_DELAY"
+    }
+  },
+  "required": [
+    "api_id",
+    "api_hash"
+  ],
+  "type": "object"
+}

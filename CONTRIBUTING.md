@@ -11,7 +11,7 @@ cd telegram-downloader
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-pip install pytest pytest-cov pytest-asyncio
+pip install pytest pytest-cov pytest-asyncio jsonschema
 ```
 
 ### Running Tests
@@ -21,6 +21,8 @@ make test          # all tests with coverage
 make unit          # unit tests only
 make integration   # integration tests only
 ```
+
+If you change `src/config/schema.py`, regenerate the config schema with `python -m src.config.schema_export`. A test fails when `docs/config.schema.json` is out of date.
 
 ### Running Locally
 

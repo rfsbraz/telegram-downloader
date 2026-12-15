@@ -77,7 +77,7 @@ Installing on Unraid? See [Install on Unraid](#install-on-unraid) for the templa
 
 ## Configuration
 
-All configuration is done via environment variables with the `TDL_` prefix. See the [full configuration reference](https://rfsbraz.github.io/telegram-downloader/configuration/) for all options.
+All configuration is done via environment variables with the `TDL_` prefix. See the [full configuration reference](https://rfsbraz.github.io/telegram-downloader/configuration/) for all options. A [JSON Schema](https://rfsbraz.github.io/telegram-downloader/config.schema.json) describes `config.yaml` for editors and AI agents.
 
 ### Sources
 

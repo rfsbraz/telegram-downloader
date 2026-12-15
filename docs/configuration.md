@@ -387,6 +387,7 @@ Example:
 Can be used alone or together with environment variables:
 
 ```yaml
+# yaml-language-server: $schema=https://rfsbraz.github.io/telegram-downloader/config.schema.json
 api_id: 12345678
 api_hash: "abcdef1234567890abcdef1234567890"
 phone_number: "+1234567890"
@@ -419,3 +420,7 @@ sources:
 ```
 
 **Note:** Any setting also set through an environment variable takes the environment value.
+
+## JSON Schema
+
+[config.schema.json](config.schema.json) describes every setting in `config.yaml`: its type, default and limits. Each setting also names its `TDL_` variable in `x-env`. Editors that read the schema (add the `yaml-language-server` line shown above) check the file as you type, and an AI agent can use it to write a valid config. The schema is generated from the config models and a test keeps it in sync.
