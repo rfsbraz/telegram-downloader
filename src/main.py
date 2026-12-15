@@ -26,11 +26,13 @@ from pyrogram import Client
 from pyrogram.types import Message
 from pyrogram import errors as tg_errors
 
+from src.cli import parse_args
 from src.config import load_config, ConfigError
 from src.config.schema import SourceConfig
 from src.config.source_parser import parse_sources, validate_source_access
 from src.organization import build_destination_path, is_duplicate, resolve_conflict
 from src.sources.base import BaseSource
+from src.validate import run_validate
 from src.media import collect_matching_ids, get_media, is_photo_only, media_filename
 from src.state import CursorStore, DownloadHistory, PendingDownloads
 from src.client import create_client, diskspace, download_media_with_retry
@@ -1035,6 +1037,9 @@ async def main(
 
 
 if __name__ == "__main__":
+    args = parse_args(sys.argv[1:])
+    if args.validate:
+        sys.exit(asyncio.run(run_validate(json_output=args.json)))
     try:
         asyncio.run(main())
     except KeyboardInterrupt:

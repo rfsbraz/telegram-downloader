@@ -25,13 +25,38 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import ValidationError
 
 from .schema import Config
 
 
 class ConfigError(Exception):
-    """User-friendly configuration error."""
-    pass
+    """User-friendly configuration error.
+
+    errors lists the failing settings as {"path": "sources[0].url", "message": ...}
+    when the cause is known. It is empty otherwise.
+    """
+
+    def __init__(self, message: str = "", errors: list[dict] | None = None):
+        super().__init__(message)
+        self.errors = errors or []
+
+
+def _field_path(loc: tuple) -> str:
+    """('sources', 0, 'url') -> 'sources[0].url'."""
+    path = ""
+    for part in loc:
+        if isinstance(part, int):
+            path += f"[{part}]"
+        else:
+            path += f".{part}" if path else str(part)
+    return path
+
+
+def _field_errors(exc: Exception) -> list[dict]:
+    if not isinstance(exc, ValidationError):
+        return []
+    return [{"path": _field_path(e["loc"]), "message": e["msg"]} for e in exc.errors()]
 
 
 # Fields that should be parsed as comma-separated lists
@@ -373,6 +398,7 @@ def load_config(path: str = "/app/config.yaml") -> Config:
         return config
     except Exception as e:
         error_msg = str(e)
+        errors = _field_errors(e)
 
         # Extract the most relevant error information
         if "validation error" in error_msg.lower():
@@ -387,6 +413,8 @@ def load_config(path: str = "/app/config.yaml") -> Config:
                     field_errors.append(line.strip())
 
             if field_errors:
-                raise ConfigError(f"Configuration validation failed:\n" + "\n".join(field_errors))
+                raise ConfigError(
+                    f"Configuration validation failed:\n" + "\n".join(field_errors), errors
+                )
 
-        raise ConfigError(f"Configuration validation failed: {error_msg}")
+        raise ConfigError(f"Configuration validation failed: {error_msg}", errors)

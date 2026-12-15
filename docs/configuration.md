@@ -117,6 +117,36 @@ These are standard Docker environment variables, not prefixed with `TDL_`.
     # PUID, PGID, and TZ are Docker-only (not in config.yaml)
     ```
 
+## Validate the config
+
+`--validate` checks a setup without running it:
+
+```bash
+docker compose run --rm telegram-downloader python3 -m src.main --validate
+```
+
+It checks the config, the download and session paths, the Telegram login and each source, in that order. Problems are listed by field path, for example `sources[1].url` or `daemon.check_interval`. The exit code is 0 when everything passes and 1 otherwise, so scripts and agents can rely on it. Add `--json` for machine-readable output:
+
+```json
+{
+  "ok": false,
+  "checks": [
+    {"name": "config", "status": "ok"},
+    {"name": "storage", "status": "ok"},
+    {"name": "telegram", "status": "ok"},
+    {"name": "sources", "status": "error"}
+  ],
+  "errors": [
+    {"check": "sources", "path": "sources[1]", "message": "Source 2 (chat_id=-100123): You are not a member of this chat. Join the chat first. - skipping this source."}
+  ],
+  "warnings": []
+}
+```
+
+It never downloads anything and never writes: the session is opened from a throwaway copy, no directory is created, and the state database is not touched. It needs an existing login, so run the downloader once interactively first. It does not test notification webhooks.
+
+Running the program with no options starts the downloader as before. Unknown options are rejected.
+
 ## Dry run
 
 Set `TDL_DRY_RUN=true` (or `dry_run: true` in YAML) to preview a run without writing anything. Filters are evaluated the same way as a real run. Each matching file is logged as a would-download line with its name, size, source, and destination path. Files that would be skipped are logged with the reason: extension, size, pattern, date, already tracked, or duplicate.

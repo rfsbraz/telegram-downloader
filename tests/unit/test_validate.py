@@ -1,0 +1,365 @@
+"""
+python -m src.main --validate (issue #143).
+
+Checks the config, the Telegram login, each source and the storage paths,
+reports errors by field path, and never downloads or writes anything.
+"""
+import json
+import os
+import runpy
+import sqlite3
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from pyrogram import Client
+
+from src.cli import parse_args
+from src.config.loader import ConfigError, load_config
+from src.validate import run_validate, validate
+from tests.unit.client.test_session_compat import FIXTURE, SESSION_NAME
+
+ENV_KEYS = ("API_ID", "API_HASH", "DOWNLOAD_DIR")
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch):
+    for key in list(os.environ):
+        if key.startswith("TDL_") or key in ENV_KEYS:
+            monkeypatch.delenv(key)
+
+
+def write_config(tmp_path, extra=""):
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "api_id: 12345\n"
+        "api_hash: dummyhash\n"
+        f"download_dir: {tmp_path / 'downloads'}\n"
+        f"session_dir: {tmp_path / 'sessions'}\n"
+        "min_free_space: '0'\n"
+        "sources:\n"
+        "  - url: https://t.me/example\n"
+        + extra
+    )
+    return str(path)
+
+
+def make_session(tmp_path):
+    session_dir = tmp_path / "sessions"
+    session_dir.mkdir()
+    session = session_dir / f"{SESSION_NAME}.session"
+    con = sqlite3.connect(session)
+    con.executescript(FIXTURE.read_text())
+    con.close()
+    return session
+
+
+def snapshot(root):
+    """Every path under root with its size and mtime, so any write shows up."""
+    return {
+        str(p.relative_to(root)): (p.stat().st_size, p.stat().st_mtime_ns)
+        for p in sorted(root.rglob("*"))
+    }
+
+
+def fake_telegram(monkeypatch, *, authorized=True, chat_error=None, calls=None):
+    """Stand in for the network only. The real client factory still runs."""
+    calls = calls if calls is not None else []
+
+    async def connect(self):
+        calls.append("connect")
+        return authorized
+
+    async def disconnect(self):
+        calls.append("disconnect")
+
+    async def get_me(self):
+        calls.append("get_me")
+        return SimpleNamespace(first_name="Test", last_name=None)
+
+    async def get_dialogs(self):
+        calls.append("get_dialogs")
+        for _ in ():
+            yield _
+
+    async def get_chat(self, chat_id):
+        calls.append(f"get_chat:{chat_id}")
+        if chat_error:
+            raise chat_error
+        from pyrogram.enums import ChatType
+        return SimpleNamespace(id=-100111, type=ChatType.CHANNEL, title="Example")
+
+    def no_download(*args, **kwargs):
+        raise AssertionError("validate must not download")
+
+    monkeypatch.setattr(Client, "connect", connect)
+    monkeypatch.setattr(Client, "disconnect", disconnect)
+    monkeypatch.setattr(Client, "get_me", get_me)
+    monkeypatch.setattr(Client, "get_dialogs", get_dialogs)
+    monkeypatch.setattr(Client, "get_chat", get_chat)
+    for name in ("download_media", "stream_media", "get_messages", "get_chat_history"):
+        monkeypatch.setattr(Client, name, no_download)
+    return calls
+
+
+class TestValidateWritesNothing:
+    @pytest.mark.asyncio
+    async def test_a_full_run_changes_nothing_on_disk(self, tmp_path, monkeypatch):
+        session = make_session(tmp_path)
+        (tmp_path / "downloads").mkdir()
+        config_path = write_config(tmp_path)
+        before = snapshot(tmp_path)
+        session_bytes = session.read_bytes()
+        calls = fake_telegram(monkeypatch)
+
+        report = await validate(config_path)
+
+        assert report["ok"] is True, report
+        assert "get_me" in calls and "get_chat:example" in calls
+        assert snapshot(tmp_path) == before
+        assert session.read_bytes() == session_bytes
+
+    @pytest.mark.asyncio
+    async def test_does_not_create_missing_directories(self, tmp_path, monkeypatch):
+        config_path = write_config(tmp_path)
+        before = snapshot(tmp_path)
+        fake_telegram(monkeypatch)
+
+        report = await validate(config_path)
+
+        assert report["ok"] is False
+        assert snapshot(tmp_path) == before
+        assert not (tmp_path / "downloads").exists()
+        assert not (tmp_path / "sessions").exists()
+
+    @pytest.mark.asyncio
+    async def test_uses_the_read_only_session_copy(self, tmp_path, monkeypatch):
+        make_session(tmp_path)
+        seen = []
+        from src import validate as validate_module
+
+        real = validate_module.create_client
+        monkeypatch.setattr(
+            validate_module, "create_client", lambda cfg: (seen.append(cfg.dry_run), real(cfg))[1]
+        )
+        fake_telegram(monkeypatch)
+
+        await validate(write_config(tmp_path))
+
+        assert seen == [True]
+
+
+class TestConfigErrors:
+    @pytest.mark.asyncio
+    async def test_reports_the_field_path(self, tmp_path, monkeypatch):
+        config_path = write_config(tmp_path, "daemon:\n  check_interval: 5\n")
+        fake_telegram(monkeypatch)
+
+        report = await validate(config_path)
+
+        assert report["ok"] is False
+        assert {"check": "config", "path": "daemon.check_interval"} == {
+            k: report["errors"][0][k] for k in ("check", "path")
+        }
+        assert "60" in report["errors"][0]["message"]
+
+    @pytest.mark.asyncio
+    async def test_indexed_paths_for_sources(self, tmp_path):
+        config_path = write_config(tmp_path, "  - url: https://t.me/second\n    chat_id: abc\n")
+
+        report = await validate(config_path)
+
+        assert [e["path"] for e in report["errors"]] == ["sources[1].chat_id"]
+
+    @pytest.mark.asyncio
+    async def test_missing_required_setting_is_named(self, tmp_path):
+        path = tmp_path / "config.yaml"
+        path.write_text("api_hash: x\n")
+
+        report = await validate(str(path))
+
+        assert [e["path"] for e in report["errors"]] == ["api_id"]
+
+    @pytest.mark.asyncio
+    async def test_missing_file_is_one_error_without_a_path(self, tmp_path):
+        report = await validate(str(tmp_path / "nope.yaml"))
+
+        assert report["ok"] is False
+        assert report["errors"][0]["check"] == "config"
+        assert report["errors"][0]["path"] is None
+
+    @pytest.mark.asyncio
+    async def test_bad_source_url_points_at_the_source(self, tmp_path):
+        path = tmp_path / "config.yaml"
+        path.write_text("api_id: 1\napi_hash: x\nsources:\n  - url: not-a-telegram-link\n")
+
+        report = await validate(str(path))
+
+        assert [e["path"] for e in report["errors"]] == ["sources[0].url"]
+
+    @pytest.mark.asyncio
+    async def test_later_checks_are_skipped_after_a_config_error(self, tmp_path, monkeypatch):
+        calls = fake_telegram(monkeypatch)
+        path = tmp_path / "config.yaml"
+        path.write_text("api_hash: x\n")
+
+        report = await validate(str(path))
+
+        assert calls == []
+        statuses = {c["name"]: c["status"] for c in report["checks"]}
+        assert statuses == {
+            "config": "error",
+            "storage": "skipped",
+            "telegram": "skipped",
+            "sources": "skipped",
+        }
+
+    @pytest.mark.asyncio
+    async def test_never_echoes_the_api_hash(self, tmp_path):
+        path = tmp_path / "config.yaml"
+        path.write_text("api_id: nope\napi_hash: supersecretvalue\n")
+
+        report = await validate(str(path))
+
+        assert "supersecretvalue" not in json.dumps(report)
+
+
+class TestTelegramAndStorage:
+    @pytest.mark.asyncio
+    async def test_missing_session_file(self, tmp_path, monkeypatch):
+        (tmp_path / "sessions").mkdir()
+        calls = fake_telegram(monkeypatch)
+
+        report = await validate(write_config(tmp_path))
+
+        assert report["ok"] is False
+        assert any(e["check"] == "storage" and e["path"] == "session_dir" for e in report["errors"])
+        assert "connect" not in calls
+
+    @pytest.mark.asyncio
+    async def test_session_that_is_not_logged_in(self, tmp_path, monkeypatch):
+        make_session(tmp_path)
+        calls = fake_telegram(monkeypatch, authorized=False)
+
+        report = await validate(write_config(tmp_path))
+
+        assert report["ok"] is False
+        assert [e["check"] for e in report["errors"]] == ["telegram"]
+        assert "get_me" not in calls
+        assert "disconnect" in calls
+
+    @pytest.mark.asyncio
+    async def test_inaccessible_source_is_reported_by_path(self, tmp_path, monkeypatch):
+        make_session(tmp_path)
+        fake_telegram(monkeypatch, chat_error=Exception("CHAT_FORBIDDEN"))
+
+        report = await validate(write_config(tmp_path))
+
+        assert report["ok"] is False
+        assert [e["path"] for e in report["errors"]] == ["sources[0]"]
+        assert "forbidden" in report["errors"][0]["message"].lower()
+
+    @pytest.mark.asyncio
+    async def test_low_free_space_is_an_error(self, tmp_path, monkeypatch):
+        make_session(tmp_path)
+        (tmp_path / "downloads").mkdir()
+        fake_telegram(monkeypatch)
+        path = Path(write_config(tmp_path))
+        path.write_text(path.read_text().replace("min_free_space: '0'", "min_free_space: 900TB"))
+
+        report = await validate(str(path))
+
+        assert [e["path"] for e in report["errors"]] == ["min_free_space"]
+
+
+class TestOutputAndExitCode:
+    @pytest.mark.asyncio
+    async def test_json_output_and_exit_code_on_failure(self, tmp_path, capsys):
+        code = await run_validate(str(tmp_path / "nope.yaml"), json_output=True)
+
+        out = capsys.readouterr().out
+        assert code == 1
+        assert json.loads(out)["ok"] is False
+
+    @pytest.mark.asyncio
+    async def test_json_output_and_exit_code_on_success(self, tmp_path, monkeypatch, capsys):
+        make_session(tmp_path)
+        (tmp_path / "downloads").mkdir()
+        fake_telegram(monkeypatch)
+
+        code = await run_validate(write_config(tmp_path), json_output=True)
+
+        report = json.loads(capsys.readouterr().out)
+        assert code == 0
+        assert report["ok"] is True and report["errors"] == []
+        assert [c["name"] for c in report["checks"]] == [
+            "config", "storage", "telegram", "sources",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_text_output_lists_each_error(self, tmp_path, capsys):
+        path = tmp_path / "config.yaml"
+        path.write_text("api_hash: x\n")
+
+        code = await run_validate(str(path), json_output=False)
+
+        out = capsys.readouterr().out
+        assert code == 1
+        assert "api_id" in out and "FAILED" in out
+
+
+class TestCommandLine:
+    """The program without options behaves exactly as before."""
+
+    def run_module(self, monkeypatch, argv):
+        started = []
+
+        def fake_run(coro):
+            started.append(coro.__name__)
+            coro.close()
+            return 0
+
+        monkeypatch.setattr(sys, "argv", ["src.main", *argv])
+        monkeypatch.setattr("asyncio.run", fake_run)
+        monkeypatch.delitem(sys.modules, "src.main", raising=False)
+        return started
+
+    def test_no_options_start_the_downloader_as_before(self, monkeypatch):
+        started = self.run_module(monkeypatch, [])
+        runpy.run_module("src.main", run_name="__main__")
+        assert started == ["main"]
+
+    def test_validate_runs_the_check_and_exits_with_its_code(self, monkeypatch):
+        started = self.run_module(monkeypatch, ["--validate", "--json"])
+        with pytest.raises(SystemExit) as exit_info:
+            runpy.run_module("src.main", run_name="__main__")
+        assert started == ["run_validate"]
+        assert exit_info.value.code == 0
+
+    def test_parse_args_defaults(self):
+        args = parse_args([])
+        assert args.validate is False and args.json is False
+
+    def test_json_needs_a_command(self, capsys):
+        with pytest.raises(SystemExit) as exit_info:
+            parse_args(["--json"])
+        assert exit_info.value.code == 2
+
+    def test_unknown_option_is_rejected(self):
+        with pytest.raises(SystemExit) as exit_info:
+            parse_args(["--validte"])
+        assert exit_info.value.code == 2
+
+
+class TestConfigErrorPaths:
+    def test_config_error_keeps_the_message_and_adds_paths(self, tmp_path):
+        path = tmp_path / "config.yaml"
+        path.write_text("api_id: 1\napi_hash: x\nverbosity: loud\n")
+
+        with pytest.raises(ConfigError) as exc:
+            load_config(str(path))
+
+        assert exc.value.errors[0]["path"] == "verbosity"
+        assert str(exc.value).startswith("Configuration validation failed")
