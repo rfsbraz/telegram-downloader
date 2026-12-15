@@ -32,6 +32,12 @@ def _any_case(word: str) -> str:
 _HOUR_MIN = r"([01]?\d|2[0-3]):[0-5]\d"
 _WINDOW = f"{_HOUR_MIN}-{_HOUR_MIN}"
 _NUMBER = r"(\d+(\.\d*)?|\.\d+)"
+_MONTH_DAY = (
+    r"((0[13578]|1[02])-(0[1-9]|[12]\d|3[01])"
+    r"|(0[469]|11)-(0[1-9]|[12]\d|30)"
+    r"|02-(0[1-9]|[12]\d))"
+)
+_TIME = r"([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?"
 _ZERO_NUMBER = r"(?![\s0.]*[A-Za-z/]*\s*$)"
 
 PATTERNS = {
@@ -42,10 +48,11 @@ PATTERNS = {
     # 500KB, 5MB, 1.5mb, optionally with /s. Zero is not allowed.
     "max_download_speed": rf"^$|^{_ZERO_NUMBER}\s*{_NUMBER}\s*({_any_case('b')}|[KkMmGg][Bb])?(/[Ss])?\s*$",
     # Blank or 0 turn the check off, otherwise a size with a unit
-    "min_free_space": rf"^\s*0?\s*$|^\s*{_NUMBER}\s*([Bb]|[KkMmGgTt][Bb])\s*$",
+    "min_free_space": rf"^$|^\s*0\s*$|^\s*{_NUMBER}\s*([Bb]|[KkMmGgTt][Bb])\s*$",
     "api_hash": r"\S",
-    # YYYY-MM-DD, or with a time and an optional zone
-    "datetime": r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$",
+    # YYYY-MM-DD, or with a time and an optional zone. Month lengths are checked,
+    # leap years are not.
+    "datetime": rf"^\d{{4}}-{_MONTH_DAY}([T ]{_TIME}(Z|[+-]\d{{2}}:?\d{{2}})?)?$",
 }
 
 

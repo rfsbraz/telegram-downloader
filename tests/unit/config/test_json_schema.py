@@ -158,11 +158,13 @@ class TestSchemaAgreesWithTheModels:
                 "", "5MB", "500KB", "500kb/s", "1.5mb", "100", "10B", "0MB", "0", "fast", "5TB", "MB", "-5MB",
             ]),
             *({"min_free_space": v} for v in [
-                "", "0", "1GB", "5gb", "1.5TB", "500MB", "100B", "5", "lots", "5XB", "GB",
+                "", "0", " 0 ", " ", "  ", "1GB", "5gb", "1.5TB", "500MB", "100B", "5", "lots", "5XB", "GB",
             ]),
             *({"global_filters": {"only_after": v}} for v in [
                 "2026-01-01", "2026-01-31T23:59:59", "2026-01-31T10:00", "2026-01-01T00:00:00Z",
                 "2026-01-01T00:00:00+01:00", "yesterday", "01/02/2026", "2026-1-1",
+                "2026-02-30", "2026-04-31", "2026-13-01", "2026-00-10", "2026-01-32", "2026-01-01T25:00:00",
+                "2026-01-01T10:60", "2026-01-01 10:30", "2026-02-28",
             ]),
             {"sources": [{"url": "https://t.me/example", "filters": {"only_before": "2026-01-31"}}]},
             {"sources": [{"url": "https://t.me/example", "filters": {"only_before": "later"}}]},
