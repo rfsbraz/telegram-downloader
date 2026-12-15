@@ -24,6 +24,7 @@ from src.config.source_parser import (
 from src.config.url_parser import parse_telegram_url
 from src.filters.pattern import regex_error
 
+NOT_LOGGED_IN = "The session is not logged in. Run the downloader once interactively to log in."
 CHECKS = ("config", "storage", "telegram", "sources")
 SESSION_FILE = "telegram_downloader.session"
 
@@ -217,11 +218,7 @@ async def validate(config_path: str = "/app/config.yaml") -> dict:
         return report.as_dict()
     try:
         if not await client.connect():
-            report.error(
-                "telegram",
-                None,
-                "The session is not logged in. Run the downloader once interactively to log in.",
-            )
+            report.error("telegram", None, NOT_LOGGED_IN)
             return report.as_dict()
         await client.get_me()
         report.done("telegram")

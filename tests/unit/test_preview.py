@@ -163,8 +163,28 @@ def preview_config(tmp_path: Path) -> Config:
     )
 
 
-def patch_preview_io(monkeypatch, cfg, messages):
+class PreviewClient(DummyClient):
+    """Records the order of client calls. Logged in unless told otherwise."""
+
+    def __init__(self, logged_in=True):
+        self.logged_in = logged_in
+        self.calls = []
+
+    async def connect(self):
+        self.calls.append("connect")
+        return self.logged_in
+
+    async def disconnect(self):
+        self.calls.append("disconnect")
+
+    async def __aenter__(self):
+        self.calls.append("start")
+        return self
+
+
+def patch_preview_io(monkeypatch, cfg, messages, client=None):
     seen = {}
+    client = client or PreviewClient()
     source = YieldingSource("Preview Channel", messages)
     filt = build_filters(GlobalFilters(extensions=[".pdf"]))
     sources = [(source, filt, SourceConfig(url="https://t.me/example"))]
@@ -182,7 +202,7 @@ def patch_preview_io(monkeypatch, cfg, messages):
 
     download = AsyncMock()
     monkeypatch.setattr(main_module, "load_config", lambda _path: cfg)
-    monkeypatch.setattr(main_module, "create_client", lambda _cfg: DummyClient())
+    monkeypatch.setattr(main_module, "create_client", lambda _cfg: client)
     monkeypatch.setattr(main_module, "startup_validation", startup)
     monkeypatch.setattr(main_module, "build_notification_manager", fake_notifications)
     monkeypatch.setattr(main_module, "configure_metrics", fake_metrics)
@@ -310,6 +330,71 @@ class TestRunPreview:
         assert report["ok"] is False and report["error"]
 
 
+class TestPreviewNeverStartsALogin:
+    """A session that is not logged in must stop the preview before the client starts.
+
+    Starting the client would ask Telegram to send a login code to the configured
+    phone, or stop at a phone prompt that also breaks --json.
+    """
+
+    @pytest.mark.asyncio
+    async def test_not_logged_in_stops_before_the_client_starts(self, tmp_path, monkeypatch, capsys):
+        cfg = preview_config(tmp_path).model_copy(update={"phone_number": "+15550100"})
+        client = PreviewClient(logged_in=False)
+        patch_preview_io(monkeypatch, cfg, [make_msg(10)], client=client)
+
+        code = await run_preview(json_output=True)
+
+        report = json.loads(capsys.readouterr().out)
+        assert code == 1
+        assert report["ok"] is False
+        assert "not logged in" in report["error"]
+        assert "start" not in client.calls
+        assert client.calls == ["connect", "disconnect"]
+
+    @pytest.mark.asyncio
+    async def test_not_logged_in_never_reaches_the_source_check(self, tmp_path, monkeypatch):
+        cfg = preview_config(tmp_path)
+        patch_preview_io(monkeypatch, cfg, [], client=PreviewClient(logged_in=False))
+
+        async def startup(config, log, client):
+            raise AssertionError("sources must not be checked without a login")
+
+        monkeypatch.setattr(main_module, "startup_validation", startup)
+
+        with pytest.raises(ConfigError, match="not logged in"):
+            await main(str(tmp_path / "config.yaml"), tmp_path / "state.yaml", preview={"files": []})
+
+    @pytest.mark.asyncio
+    async def test_logged_in_checks_then_disconnects_and_starts_as_before(self, tmp_path, monkeypatch):
+        cfg = preview_config(tmp_path)
+        client = PreviewClient()
+        patch_preview_io(monkeypatch, cfg, [make_msg(10, "book.pdf")], client=client)
+        preview = {"files": []}
+
+        await main(str(tmp_path / "config.yaml"), tmp_path / "state.yaml", preview=preview)
+
+        assert client.calls == ["connect", "disconnect", "start"]
+        assert [f["file"] for f in preview["files"]] == ["book.pdf"]
+
+    @pytest.mark.asyncio
+    async def test_a_normal_run_does_not_get_the_extra_connect(self, tmp_path, monkeypatch):
+        base = preview_config(tmp_path)
+        cfg = base.model_copy(
+            update={"daemon": base.daemon.model_copy(update={"enabled": False}), "log_file": None}
+        )
+        client = PreviewClient(logged_in=False)
+        patch_preview_io(monkeypatch, cfg, [], client=client)
+
+        async def fake_run_check(*args, **kwargs):
+            return {"sources_checked": 0}
+
+        monkeypatch.setattr(main_module, "run_check", fake_run_check)
+        await main(str(tmp_path / "config.yaml"), tmp_path / "state.yaml")
+
+        assert client.calls == ["start"]
+
+
 class TestPreviewFailureModes:
     @pytest.mark.asyncio
     async def test_a_revoked_session_does_not_touch_the_health_file(self, tmp_path, monkeypatch, capsys):
@@ -392,6 +477,21 @@ class TestPreviewFailureModes:
         assert code == 1
         assert report["ok"] is False and report["error"]
         assert [f["file"] for f in report["files"]] == ["book.pdf"]
+        assert report["summary"]["sources_checked"] == 1
+        assert report["summary"]["sources_failed"] == 1
+
+    @pytest.mark.asyncio
+    async def test_a_normal_run_still_raises_when_every_source_fails(self, tmp_path, monkeypatch):
+        args, *_ = make_run_args(tmp_path, [make_msg(10, "book.pdf")], monkeypatch)
+
+        async def broken(*a, **k):
+            raise RuntimeError("channel went away")
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(YieldingSource, "iterate_new_media", broken)
+
+        with pytest.raises(RuntimeError, match="1 of 1"):
+            await run_check(*args)
 
     @pytest.mark.asyncio
     async def test_an_unwritable_report_path_still_gives_json_and_exit_1(self, tmp_path, monkeypatch, capsys):

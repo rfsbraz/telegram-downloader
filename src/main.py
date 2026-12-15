@@ -34,7 +34,7 @@ from src.config.source_parser import parse_sources, validate_source_access
 from src.preview import build_report
 from src.organization import build_destination_path, is_duplicate, resolve_conflict
 from src.sources.base import BaseSource
-from src.validate import run_validate
+from src.validate import NOT_LOGGED_IN, run_validate
 from src.media import collect_matching_ids, get_media, is_photo_only, media_filename
 from src.state import CursorStore, DownloadHistory, PendingDownloads
 from src.client import create_client, diskspace, download_media_with_retry
@@ -855,8 +855,9 @@ async def _run_check_body(
     log.info("=" * 49)
 
     # Isolation keeps a partial failure healthy, but a check where every
-    # source failed did nothing: fail it so the daemon reports it (#57)
-    if sources_with_filters and sources_failed == len(sources_with_filters):
+    # source failed did nothing: fail it so the daemon reports it (#57).
+    # A preview returns the summary instead, and its report marks the failure.
+    if sources_with_filters and sources_failed == len(sources_with_filters) and report is None:
         raise RuntimeError(
             f"{sources_failed} of {len(sources_with_filters)} source(s) failed "
             f"this check, see the errors above"
@@ -941,6 +942,24 @@ async def wait_for_shutdown() -> None:
         except NotImplementedError:
             pass
     await stop.wait()
+
+
+async def require_login(client) -> None:
+    """Stop unless the session is already logged in, without starting a login.
+
+    Starting the client on a session with no user would ask Telegram to send a
+    login code to the configured phone, or stop at a phone prompt. Preview only
+    reads, so it checks first, as --validate does, and disconnects again.
+    """
+    try:
+        logged_in = await client.connect()
+    finally:
+        try:
+            await client.disconnect()
+        except Exception:
+            pass
+    if not logged_in:
+        raise ConfigError(NOT_LOGGED_IN)
 
 
 async def main(
@@ -1030,6 +1049,8 @@ async def main(
     client = create_client(cfg)
 
     try:
+        if preview is not None:
+            await require_login(client)
         log.debug("Attempting to connect and authenticate with Telegram...")
         async with client:
             log.debug("Successfully connected to Telegram!")
