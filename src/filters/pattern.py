@@ -12,6 +12,36 @@ from src.filters.base import BaseFilter
 from src.media import get_media, is_photo_only, photo_filename
 
 
+REGEX_INDICATORS = ('^', '$', '(', ')', '[', ']', '{', '}', '|', '+')
+
+
+def regex_reason(pattern: str) -> str | None:
+    """Say why a pattern is treated as a regex, or None when it is a wildcard."""
+    if pattern.startswith('^'):
+        return "starts with '^'"
+    if pattern.endswith('$'):
+        return "ends with '$'"
+    for char in pattern:
+        if char in REGEX_INDICATORS:
+            return f"contains '{char}'"
+    return None
+
+
+def regex_error(pattern: str) -> str | None:
+    """Explain why a regex-classified pattern does not compile, or None when it is fine."""
+    reason = regex_reason(pattern)
+    if reason is None:
+        return None
+    try:
+        re.compile(pattern)
+    except re.error as e:
+        return (
+            f"'{pattern}' is treated as a regex because it {reason}, but it does not "
+            f"compile: {e}. Write a valid regex and escape literal characters with a backslash."
+        )
+    return None
+
+
 class PatternFilter(BaseFilter):
     """
     Filter messages by filename patterns.
@@ -57,21 +87,9 @@ class PatternFilter(BaseFilter):
             List of tuples: [(pattern, is_regex), ...]
         """
         compiled = []
-        regex_indicators = {'^', '$', '(', ')', '[', ']', '{', '}', '|', '+'}
 
         for pattern in patterns:
-            # Detect if pattern is regex based on special characters
-            is_regex = (
-                pattern.startswith('^') or
-                pattern.endswith('$') or
-                any(char in pattern for char in regex_indicators)
-            )
-            if is_regex:
-                try:
-                    re.compile(pattern)
-                except re.error as e:
-                    raise ValueError(f"Invalid regex pattern '{pattern}': {e}")
-            compiled.append((pattern, is_regex))
+            compiled.append((pattern, regex_reason(pattern) is not None))
 
         return compiled
 

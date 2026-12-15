@@ -91,16 +91,21 @@ def fake_telegram(monkeypatch, *, authorized=True, chat_error=None, calls=None):
         from pyrogram.enums import ChatType
         return SimpleNamespace(id=-100111, type=ChatType.CHANNEL, title="Example")
 
-    def no_download(*args, **kwargs):
-        raise AssertionError("validate must not download")
+    def forbidden(name):
+        # validate swallows exceptions from its Telegram calls, so a raise alone
+        # would be hidden. Record the call so a test can see it happened.
+        def refuse(*args, **kwargs):
+            calls.append(f"forbidden:{name}")
+            raise AssertionError(f"validate must not call {name}")
+        return refuse
 
     monkeypatch.setattr(Client, "connect", connect)
     monkeypatch.setattr(Client, "disconnect", disconnect)
     monkeypatch.setattr(Client, "get_me", get_me)
     monkeypatch.setattr(Client, "get_dialogs", get_dialogs)
     monkeypatch.setattr(Client, "get_chat", get_chat)
-    for name in ("download_media", "stream_media", "get_messages", "get_chat_history"):
-        monkeypatch.setattr(Client, name, no_download)
+    for name in ("download_media", "stream_media", "get_messages", "get_chat_history", "read_chat_history"):
+        monkeypatch.setattr(Client, name, forbidden(name))
     return calls
 
 
@@ -118,6 +123,10 @@ class TestValidateWritesNothing:
 
         assert report["ok"] is True, report
         assert "get_me" in calls and "get_chat:example" in calls
+        assert report["warnings"] == []
+        assert calls == [
+            "connect", "get_me", "get_dialogs", "get_chat:example", "get_chat:-100111", "disconnect",
+        ]
         assert snapshot(tmp_path) == before
         assert session.read_bytes() == session_bytes
 
@@ -287,6 +296,20 @@ class TestMoreFailureModes:
         assert "not a directory" in report["errors"][0]["message"]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("below", [False, True])
+    async def test_dangling_symlink_download_dir_is_an_error(self, tmp_path, monkeypatch, below):
+        make_session(tmp_path)
+        (tmp_path / "downloads").symlink_to(tmp_path / "missing-target")
+        path = Path(write_config(tmp_path))
+        if below:
+            path.write_text(path.read_text().replace("downloads", "downloads/sub"))
+        fake_telegram(monkeypatch)
+
+        report = await validate(str(path))
+
+        assert [e["path"] for e in report["errors"]] == ["download_dir"]
+
+    @pytest.mark.asyncio
     async def test_download_dir_below_a_file(self, tmp_path, monkeypatch):
         make_session(tmp_path)
         (tmp_path / "downloads").write_text("not a directory")
@@ -338,8 +361,27 @@ class TestMoreFailureModes:
         report = await validate(config)
 
         assert report["ok"] is False
-        assert [(e["check"], e["path"]) for e in report["errors"]] == [("config", "sources[0].filters")]
+        assert [(e["check"], e["path"]) for e in report["errors"]] == [
+            ("config", "sources[0].filters.include_patterns[0]")
+        ]
         assert "[" in report["errors"][0]["message"]
+
+    @pytest.mark.asyncio
+    async def test_bad_wildcard_explains_why_it_was_a_regex(self, tmp_path, monkeypatch):
+        make_session(tmp_path)
+        fake_telegram(monkeypatch)
+        config = write_config(tmp_path)
+        with open(config, "a") as f:
+            f.write("global_filters:\n  exclude_patterns: ['*.tmp', '*(1)*']\n")
+        report = await validate(config)
+
+        assert [(e["check"], e["path"]) for e in report["errors"]] == [
+            ("config", "global_filters.exclude_patterns[1]")
+        ]
+        message = report["errors"][0]["message"]
+        assert "*(1)*" in message
+        assert "contains '('" in message
+        assert "treated as a regex" in message
 
     @pytest.mark.asyncio
     @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file permissions")

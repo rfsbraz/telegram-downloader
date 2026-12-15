@@ -22,6 +22,7 @@ from src.config.source_parser import (
     validate_source_access,
 )
 from src.config.url_parser import parse_telegram_url
+from src.filters.pattern import regex_error
 
 CHECKS = ("config", "storage", "telegram", "sources")
 SESSION_FILE = "telegram_downloader.session"
@@ -72,6 +73,15 @@ def _captured_errors(name: str):
         logger.propagate = propagate
 
 
+def _check_patterns(filters, prefix: str, report: _Report) -> None:
+    """A regex that does not compile fails its source at match time, so say so now."""
+    for field in ("include_patterns", "exclude_patterns"):
+        for i, pattern in enumerate(getattr(filters, field, None) or []):
+            message = regex_error(pattern)
+            if message:
+                report.error("config", f"{prefix}.{field}[{i}]", message)
+
+
 def _check_config_sources(cfg, report: _Report) -> None:
     """Offline checks on sources and filters, with their field paths."""
     if not cfg.sources:
@@ -80,6 +90,7 @@ def _check_config_sources(cfg, report: _Report) -> None:
         build_filters(cfg.global_filters)
     except Exception as e:
         report.error("config", "global_filters", str(e))
+    _check_patterns(cfg.global_filters, "global_filters", report)
     for i, source in enumerate(cfg.sources):
         if source.url:
             try:
@@ -93,6 +104,7 @@ def _check_config_sources(cfg, report: _Report) -> None:
                 build_filters(source.filters)
             except Exception as e:
                 report.error("config", f"sources[{i}].filters", str(e))
+            _check_patterns(source.filters, f"sources[{i}].filters", report)
 
 
 def _check_storage(cfg, report: _Report) -> bool:
@@ -100,7 +112,7 @@ def _check_storage(cfg, report: _Report) -> bool:
     download_dir = Path(cfg.download_dir)
     nearest = download_dir
     try:
-        while not nearest.exists() and nearest != nearest.parent:
+        while not nearest.exists() and not nearest.is_symlink() and nearest != nearest.parent:
             nearest = nearest.parent
         if not nearest.is_dir():
             report.error("storage", "download_dir", f"{nearest} is not a directory, so {download_dir} cannot be created")
