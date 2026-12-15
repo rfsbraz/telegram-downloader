@@ -1,0 +1,174 @@
+"""
+Agent-facing docs (issue #145): llms.txt, the recipes page and the setup skill.
+
+The docs name commands, settings and pages. These tests keep them true to the
+code and to each other.
+"""
+import os
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+from src.cli import build_parser
+from src.config.loader import _load_from_env
+from src.config.schema import Config
+
+ROOT = Path(__file__).resolve().parents[2]
+DOCS = ROOT / "docs"
+LLMS = DOCS / "llms.txt"
+RECIPES = DOCS / "recipes.md"
+SKILL_DIR = ROOT / "skills" / "telegram-downloader-setup"
+SKILL = SKILL_DIR / "SKILL.md"
+SITE = "https://rfsbraz.github.io/telegram-downloader/"
+REPO = "https://github.com/rfsbraz/telegram-downloader/"
+CREDENTIALS = {"api_id": 1, "api_hash": "x"}
+
+LINK_LINE = re.compile(r"^- \[[^\]]+\]\((?P<url>[^)]+)\)(: .+)?$")
+
+
+def llms_links() -> list[str]:
+    return [
+        m.group("url")
+        for line in LLMS.read_text(encoding="utf-8").splitlines()
+        if (m := LINK_LINE.match(line))
+    ]
+
+
+class TestLlmsTxt:
+    def test_follows_the_llmstxt_format(self):
+        lines = LLMS.read_text(encoding="utf-8").splitlines()
+        assert lines[0] == "# Telegram Media Downloader"
+        assert lines[1] == "" and lines[2].startswith("> ")
+        sections = [l for l in lines if l.startswith("## ")]
+        assert sections[0] == "## Docs"
+        assert "## Optional" in sections
+        # Every list item is a link with optional notes
+        for line in lines:
+            if line.startswith("- "):
+                assert LINK_LINE.match(line), line
+
+    def test_site_links_point_at_real_pages_or_files(self):
+        missing = []
+        for url in llms_links():
+            url = url.rstrip("/") + "/" if url.startswith((SITE.rstrip("/"), REPO.rstrip("/"))) and not Path(url).suffix else url
+            if url.startswith(SITE):
+                rel = url[len(SITE):].split("#")[0].rstrip("/")
+                path = DOCS / rel
+                if path.is_dir():
+                    path = path / "index.md"
+                elif not path.suffix:
+                    path = path.with_suffix(".md")
+                if not path.exists():
+                    missing.append(url)
+            elif url.startswith(REPO):
+                rel = re.sub(r"^(tree|blob)/main/", "", url[len(REPO):]).rstrip("/")
+                if rel and not (ROOT / rel).exists():
+                    missing.append(url)
+            else:
+                missing.append(url)
+        assert missing == []
+
+    def test_lists_the_agent_entry_points(self):
+        links = llms_links()
+        assert SITE + "config.schema.json" in links
+        assert SITE + "recipes/" in links
+        assert any(u.endswith("skills/telegram-downloader-setup") for u in links)
+
+    def test_every_nav_page_is_listed(self):
+        nav = (ROOT / "mkdocs.yml").read_text(encoding="utf-8").split("nav:", 1)[1]
+        pages = re.findall(r":\s+([\w/.-]+\.md)\s*$", nav, re.M)
+        listed = {u[len(SITE):].rstrip("/") for u in llms_links() if u.startswith(SITE)}
+        listed.add("")
+        unlisted = [
+            p for p in pages
+            if p != "index.md" and not p.startswith("examples/")
+            and p[:-3] not in listed
+        ]
+        assert unlisted == []
+
+
+def recipes() -> list[tuple[str, str, str]]:
+    """(heading, env block, yaml block) for each recipe section."""
+    text = RECIPES.read_text(encoding="utf-8")
+    out = []
+    for section in re.split(r"^## ", text, flags=re.M)[1:]:
+        heading, _, body = section.partition("\n")
+        if not heading.startswith("I want"):
+            continue
+        blocks = re.findall(r"```yaml\n(.*?)```", body, re.S)
+        assert len(blocks) == 2, heading
+        out.append((heading, *[re.sub(r"(?m)^    ", "", b) for b in blocks]))
+    return out
+
+
+def env_block_to_config(block: str, monkeypatch) -> dict:
+    for key in list(os.environ):
+        if key.startswith("TDL_"):
+            monkeypatch.delenv(key)
+    for line in block.splitlines():
+        match = re.match(r"-\s+(TDL_[A-Z0-9_]+)=(.*)$", line.strip())
+        assert match, line
+        monkeypatch.setenv(match.group(1), match.group(2))
+    return _load_from_env()
+
+
+class TestRecipes:
+    def test_has_recipes(self):
+        assert len(recipes()) >= 8
+
+    @pytest.mark.parametrize("heading,env,yml", recipes(), ids=lambda v: str(v)[:40])
+    def test_environment_and_yaml_tabs_mean_the_same(self, heading, env, yml, monkeypatch):
+        from_env = Config.model_validate({**CREDENTIALS, **env_block_to_config(env, monkeypatch)})
+        from_yaml = Config.model_validate({**CREDENTIALS, **yaml.safe_load(yml)})
+        assert from_env == from_yaml
+        assert from_env.sources, "a recipe needs at least one source"
+
+    def test_page_is_in_the_nav(self):
+        assert "recipes.md" in (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+
+
+def option_strings() -> set[str]:
+    return {o for action in build_parser()._actions for o in action.option_strings}
+
+
+class TestSkill:
+    def frontmatter(self) -> dict:
+        text = SKILL.read_text(encoding="utf-8")
+        assert text.startswith("---\n")
+        return yaml.safe_load(text.split("---\n")[1])
+
+    def test_frontmatter(self):
+        meta = self.frontmatter()
+        assert meta["name"] == SKILL_DIR.name == "telegram-downloader-setup"
+        assert meta["license"] == "MIT"
+        assert meta["description"].startswith("Use when")
+        assert meta["metadata"]["author"] == "Rodrigo Braz"
+
+    def test_only_names_command_line_options_that_exist(self):
+        used = set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", SKILL.read_text(encoding="utf-8")))
+        used.discard("--rm")  # docker compose run, not ours
+        assert {"--validate", "--preview", "--json"} <= used
+        assert used <= option_strings()
+
+    def test_runs_validate_then_preview_then_asks(self):
+        text = SKILL.read_text(encoding="utf-8")
+        assert text.index("--validate") < text.index("--preview") < text.index("explicit yes")
+
+    def test_never_starts_a_real_run_without_a_yes(self):
+        text = SKILL.read_text(encoding="utf-8")
+        assert "Do not start a real run" in text
+
+    def test_points_at_the_schema_and_recipes(self):
+        text = SKILL.read_text(encoding="utf-8")
+        assert SITE + "config.schema.json" in text
+        assert SITE + "recipes/" in text
+
+
+class TestReadme:
+    def test_mentions_the_agent_files(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        assert "llms.txt" in readme
+        assert "telegram-downloader-setup" in readme
+        assert "recipes" in readme

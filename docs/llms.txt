@@ -1,0 +1,25 @@
+# Telegram Media Downloader
+
+> A self-hosted daemon that downloads media from Telegram channels, groups, forum topics and private chats into folders on disk. It filters by file type, size, date and name, skips duplicates, and runs in Docker. Configure it with TDL_ environment variables or a config.yaml file.
+
+The program has three modes. With no options it downloads. `python -m src.main --validate` checks a config and the Telegram login without downloading. `python -m src.main --preview --json` reports what a run would download without downloading. Both write nothing. A real run needs a Telegram login made once, interactively, by the user. Never ask the user to paste their API hash, phone number or session into a chat.
+
+## Docs
+
+- [Quick start](https://rfsbraz.github.io/telegram-downloader/quickstart/): Docker Compose setup and the first login
+- [Configuration reference](https://rfsbraz.github.io/telegram-downloader/configuration/): every setting, its TDL_ variable, default and limits, plus the --validate and --preview commands
+- [Config JSON Schema](https://rfsbraz.github.io/telegram-downloader/config.schema.json): machine-readable description of config.yaml, with the TDL_ variable of each setting in x-env
+- [Recipes](https://rfsbraz.github.io/telegram-downloader/recipes/): plain-English setups paired with the environment variables and the config.yaml that do them
+- [Setup skill](https://github.com/rfsbraz/telegram-downloader/tree/main/skills/telegram-downloader-setup): installable agent skill that writes a config, validates it, previews a run and asks before the first real run
+
+## Operations
+
+- [Deployment](https://rfsbraz.github.io/telegram-downloader/deployment/): Docker, Unraid and volume layout
+- [Troubleshooting](https://rfsbraz.github.io/telegram-downloader/troubleshooting/): Telegram errors, session problems and Docker issues
+- [Metrics](https://rfsbraz.github.io/telegram-downloader/metrics/): the opt-in Prometheus endpoint
+
+## Optional
+
+- [Moving from telegram-download-daemon](https://rfsbraz.github.io/telegram-downloader/migrating-from-telegram-download-daemon/): settings map for people switching
+- [Example setups](https://rfsbraz.github.io/telegram-downloader/examples/): complete docker-compose.yml files for common uses
+- [Source code](https://github.com/rfsbraz/telegram-downloader): the repository, issues and releases

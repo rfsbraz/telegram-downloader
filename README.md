@@ -109,6 +109,16 @@ All configuration is done via environment variables with the `TDL_` prefix. See 
 - TDL_GLOBAL_FILTERS_INCLUDE_PHOTOS=true
 ```
 
+### AI agents
+
+An agent can write the config for you. Give it [llms.txt](https://rfsbraz.github.io/telegram-downloader/llms.txt), the [config JSON Schema](https://rfsbraz.github.io/telegram-downloader/config.schema.json) and the [recipes](https://rfsbraz.github.io/telegram-downloader/recipes/), or install the setup skill:
+
+```bash
+npx skills add rfsbraz/telegram-downloader --skill telegram-downloader-setup
+```
+
+The skill drafts the settings, runs `--validate` and `--preview`, and asks before the first real run.
+
 ### Validate
 
 Check the config, the Telegram login, the sources and the storage paths without running anything:

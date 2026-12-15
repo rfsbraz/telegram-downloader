@@ -1,0 +1,53 @@
+---
+name: telegram-downloader-setup
+description: "Use when the user wants to set up, change or check a Telegram Media Downloader config, such as choosing channels, file filters, a schedule or notifications, or wants to see what a run would download. Drafts the settings, validates them, previews a run and asks before any real run. Not for other Telegram tools or bots."
+license: MIT
+compatibility: "Needs a shell on the machine that runs the downloader (Docker Compose, or Python 3.11+ from a clone) and a Telegram login made once by the user."
+metadata:
+  author: Rodrigo Braz
+---
+
+# Set up Telegram Media Downloader
+
+Turn what the user wants downloaded into a working config, prove it with two read-only commands, and ask before anything is downloaded.
+
+References, read them before drafting:
+
+- Settings schema: https://rfsbraz.github.io/telegram-downloader/config.schema.json. Each setting names its `TDL_` variable in `x-env`.
+- Recipes, plain-English setups with their settings: https://rfsbraz.github.io/telegram-downloader/recipes/
+- Full reference: https://rfsbraz.github.io/telegram-downloader/configuration/
+
+## Rules
+
+- Never ask the user to paste their API hash, phone number, login code or session into the chat. They put credentials in the compose file or `.env` themselves. Never print them.
+- Change only the settings the user asked for. Keep the rest of an existing config as it is.
+- `--validate` and `--preview` read only. Do not start a real run, `docker compose up` or daemon mode until the user has said yes in the confirmation step.
+- Use fictional channel names in examples and drafts. Use the real URLs only in the user's own config.
+
+## Procedure
+
+1. Find out how it runs. Look for a `docker-compose.yml` or `config.yaml` and the service name. Read it before changing it. If there is none, start from the [quick start](https://rfsbraz.github.io/telegram-downloader/quickstart/).
+2. Ask what the user wants, one question at a time, and only for what is missing: the chats (t.me links), the file types, size limits, a date cut-off, name patterns, how often to check, and whether to be notified. Say what you assume for anything the user skips.
+3. Draft the settings as `TDL_` variables for the compose file, or as `config.yaml`, whichever the user already uses. Start from the closest recipe. Use the schema to check names, types and limits. Show the draft and apply it once the user agrees.
+4. Validate. Run:
+
+   ```
+   docker compose run --rm <service> python3 -m src.main --validate --json
+   ```
+
+   Without Docker, run `python3 -m src.main --validate --json` in the clone. The exit code is 0 when everything passes. Each error has a `path` such as `sources[1].url` or `daemon.check_interval`. Fix the setting at that path and run it again until `ok` is true. If the session check fails, the user has to log in once: ask them to run the downloader interactively and enter the code Telegram sends them. Wait for them to finish. You cannot do this step.
+5. Preview. Run:
+
+   ```
+   docker compose run --rm <service> python3 -m src.main --preview --json
+   ```
+
+   The report lists each file with its `action` (download or skip), the `reason` for a skip and the `destination`. Summarise it for the user: how many files would download, the total size (`bytes_to_download`), a few example names, and what was skipped and why. Check the size against the free space on the download volume. If the list is wrong or too big, change the filters and go back to step 3. A first run on a channel with a long history matches everything in it from the beginning, so suggest `only_after` or a tighter filter when the list is large.
+6. Confirm. Tell the user what a real run will do: the sources, the filters, the number of files and their total size, and the folder they go to. Ask for an explicit yes. Do not start a real run on anything weaker, such as silence or "looks fine". If the answer is no, keep the files as they are and stop.
+7. After an explicit yes, start it. Use `docker compose up -d` for daemon mode, or `docker compose run --rm <service>` for a single run. Check the logs once and tell the user where the files land.
+
+## When something fails
+
+- A config error always has a field path. Fix that setting, do not rewrite the file.
+- `--validate` does not test notification webhooks. If notifications matter, ask the user to confirm the first message arrives.
+- Telegram errors such as FloodWait, PEER_ID_INVALID or CHAT_FORBIDDEN are explained at https://rfsbraz.github.io/telegram-downloader/troubleshooting/.
