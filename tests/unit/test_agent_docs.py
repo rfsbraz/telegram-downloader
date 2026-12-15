@@ -178,8 +178,13 @@ class TestSkill:
     def test_does_not_start_the_downloader_to_log_in(self):
         """The first login starts a normal run, so the skill leaves it to the user."""
         text = SKILL.read_text(encoding="utf-8")
-        assert "placeholder" in text
+        assert "every source removed" in text
+        assert "placeholder" not in text
         assert "interactively" not in text
+
+    def test_only_trusts_a_preview_that_passed(self):
+        text = SKILL.read_text(encoding="utf-8")
+        assert "exit code is 0 and `ok` is true" in text
 
     def test_native_setups_use_environment_variables(self):
         """The program reads config.yaml only from /app/config.yaml."""
