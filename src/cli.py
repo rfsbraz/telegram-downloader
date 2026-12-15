@@ -12,18 +12,32 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         allow_abbrev=False,
         description="Telegram Media Downloader. With no options it runs the downloader.",
     )
-    parser.add_argument(
+    command = parser.add_mutually_exclusive_group()
+    command.add_argument(
         "--validate",
         action="store_true",
         help="check the config, the Telegram login, the sources and the storage "
         "paths, then exit. Downloads nothing and writes nothing.",
     )
+    command.add_argument(
+        "--preview",
+        action="store_true",
+        help="run one read-only dry-run check that reports each file it would "
+        "download or skip. Downloads nothing and marks nothing.",
+    )
     parser.add_argument(
         "--json",
         action="store_true",
-        help="print the result of --validate as JSON",
+        help="print the result of --validate or --preview as JSON",
+    )
+    parser.add_argument(
+        "--report",
+        metavar="PATH",
+        help="with --preview, also write the JSON report to this file",
     )
     args = parser.parse_args(argv)
-    if args.json and not args.validate:
-        parser.error("--json needs --validate")
+    if args.json and not (args.validate or args.preview):
+        parser.error("--json needs --validate or --preview")
+    if args.report and not args.preview:
+        parser.error("--report needs --preview")
     return args

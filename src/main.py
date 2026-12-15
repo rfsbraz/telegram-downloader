@@ -14,6 +14,7 @@ foundation architecture.
 
 import asyncio
 import errno
+import json
 import logging
 import signal
 import sys
@@ -30,6 +31,7 @@ from src.cli import parse_args
 from src.config import load_config, ConfigError
 from src.config.schema import SourceConfig
 from src.config.source_parser import parse_sources, validate_source_access
+from src.preview import build_report
 from src.organization import build_destination_path, is_duplicate, resolve_conflict
 from src.sources.base import BaseSource
 from src.validate import run_validate
@@ -52,12 +54,13 @@ from src.metrics import (
 )
 
 
-def setup_logging(log_file: str, verbosity: str) -> logging.Logger:
+def setup_logging(log_file: str, verbosity: str, stream=None) -> logging.Logger:
     """Configure logging with file and console handlers.
 
     Args:
         log_file: Path to log file (empty string disables file logging)
         verbosity: Logging level (quiet, normal, verbose)
+        stream: Console stream (defaults to stdout)
 
     Returns:
         Configured logger instance
@@ -73,7 +76,7 @@ def setup_logging(log_file: str, verbosity: str) -> logging.Logger:
         "%Y-%m-%d %H:%M:%S"
     )
 
-    handlers = [logging.StreamHandler(sys.stdout)]
+    handlers = [logging.StreamHandler(stream or sys.stdout)]
     if log_file:
         handlers.append(
             RotatingFileHandler(log_file, maxBytes=2_000_000, backupCount=3)
@@ -139,8 +142,25 @@ async def dry_run_source(
     planned_ids: set[str] | None = None,
     planned_paths: dict[Path, int] | None = None,
     stats: dict | None = None,
+    report: list | None = None,
 ) -> dict:
-    """Evaluate filters and destinations for one source without writing anything."""
+    """Evaluate filters and destinations for one source without writing anything.
+
+    When report is given, each file considered is appended to it as a dict with
+    its action (download or skip), the reason for a skip and its destination.
+    """
+
+    def note(name, size, action, reason=None, dest=None):
+        if report is not None:
+            report.append({
+                "source": display_name,
+                "file": name,
+                "size": size,
+                "action": action,
+                "reason": reason,
+                "destination": str(dest) if dest else None,
+            })
+
     if stats is None:
         stats = {
             "downloaded": 0,
@@ -172,6 +192,7 @@ async def dry_run_source(
                     f"Would skip ({reason}): {fname} ({format_bytes(size)}) from {display_name}"
                 )
                 stats["skipped_filter"] += 1
+                note(fname, size, "skip", reason)
                 continue
             candidates.append((msg.id, fname, size, unique))
     except Exception as exc:
@@ -187,6 +208,7 @@ async def dry_run_source(
                 f"from {display_name}"
             )
             stats["skipped_tracked"] += 1
+            note(fname, size, "skip", "already tracked")
             continue
 
         try:
@@ -201,6 +223,7 @@ async def dry_run_source(
         except ValueError as e:
             log.info(f"Would skip (path error): {fname} from {display_name}: {e}")
             stats["skipped_error"] += 1
+            note(fname, size, "skip", "path error")
             continue
 
         if dest.exists() or dest in planned_paths:
@@ -210,12 +233,14 @@ async def dry_run_source(
                     f"from {display_name}"
                 )
                 stats["skipped_duplicate"] += 1
+                note(fname, size, "skip", "duplicate")
                 continue
             try:
                 dest = resolve_conflict(dest, overlay=planned_paths)
             except RuntimeError as e:
                 log.info(f"Would skip (path error): {fname} from {display_name}: {e}")
                 stats["skipped_error"] += 1
+                note(fname, size, "skip", "path error")
                 continue
 
         log.info(
@@ -223,6 +248,7 @@ async def dry_run_source(
         )
         stats["downloaded"] += 1
         stats["bytes_downloaded"] += size
+        note(fname, size, "download", dest=dest)
         planned_paths[dest] = size
         if unique and history is not None:
             planned_ids.add(unique)
@@ -520,7 +546,7 @@ async def startup_validation(cfg, log, client):
     return sources_with_filters
 
 
-async def run_check(cfg, log, state_store, client, sources_with_filters, history=None, pending=None, limiter=None):
+async def run_check(cfg, log, state_store, client, sources_with_filters, history=None, pending=None, limiter=None, report=None):
     """
     Single check iteration - process all configured sources.
 
@@ -536,6 +562,7 @@ async def run_check(cfg, log, state_store, client, sources_with_filters, history
         history: Optional DownloadHistory for persistent deduplication
         pending: Optional PendingDownloads queue for resumable downloads
         limiter: Optional shared RateLimiter capping aggregate download speed
+        report: Optional list that dry-run appends one entry per file to
 
     Returns:
         Run summary dict (sources checked, files downloaded/skipped/failed,
@@ -545,7 +572,7 @@ async def run_check(cfg, log, state_store, client, sources_with_filters, history
     try:
         result = await _run_check_body(
             cfg, log, state_store, client, sources_with_filters,
-            history, pending, limiter, run_started,
+            history, pending, limiter, run_started, report,
         )
     except BaseException:
         get_metrics().record_check(
@@ -558,7 +585,8 @@ async def run_check(cfg, log, state_store, client, sources_with_filters, history
 
 
 async def _run_check_body(
-    cfg, log, state_store, client, sources_with_filters, history, pending, limiter, run_started
+    cfg, log, state_store, client, sources_with_filters, history, pending, limiter, run_started,
+    report=None,
 ):
     totals = {
         "downloaded": 0,
@@ -645,6 +673,7 @@ async def _run_check_body(
                         planned_ids=planned_ids,
                         planned_paths=planned_paths,
                         stats=batch_stats,
+                        report=report,
                     )
                 finally:
                     # Keep partial preview counts even if this source fails later.
@@ -914,10 +943,27 @@ async def wait_for_shutdown() -> None:
 async def main(
     config_path: str = "/app/config.yaml",
     state_yaml_path: str | Path = "/app/state.yaml",
+    preview: dict | None = None,
 ):
-    """Main entry point - daemon or run-once based on config."""
+    """Main entry point - daemon or run-once based on config.
+
+    With preview (a dict), runs one read-only dry-run check instead: no daemon,
+    metrics server, notifications or log file. The files it would download or
+    skip land in preview["files"] and the run summary in preview["summary"].
+    """
     cfg = load_config(config_path)
-    log = setup_logging(cfg.log_file, cfg.verbosity)
+    if preview is not None:
+        preview.setdefault("files", [])
+        cfg = cfg.model_copy(update={
+            "dry_run": True,
+            "log_file": None,
+            "daemon": cfg.daemon.model_copy(update={"enabled": False}),
+            "metrics": cfg.metrics.model_copy(update={"enabled": False}),
+            "notifications": cfg.notifications.model_copy(update={"enabled": False}),
+        })
+    # Preview keeps stdout free for the JSON report
+    log_args = {"stream": sys.stderr} if preview is not None else {}
+    log = setup_logging(cfg.log_file, cfg.verbosity, **log_args)
 
     # Override log level from daemon config if specified
     if cfg.daemon.log_level:
@@ -1015,7 +1061,10 @@ async def main(
                 await service.run()
             else:
                 log.info("Running in single-shot mode")
-                summary = await run_check(cfg, log, state_store, client, sources_with_filters, history, pending, limiter)
+                check_args = {"report": preview["files"]} if preview is not None else {}
+                summary = await run_check(cfg, log, state_store, client, sources_with_filters, history, pending, limiter, **check_args)
+                if preview is not None:
+                    preview["summary"] = summary
                 if notification_manager:
                     await notify_low_disk_space(notification_manager, summary)
     except AUTH_ERRORS as e:
@@ -1036,10 +1085,40 @@ async def main(
         log.info("Execution complete")
 
 
+async def run_preview(
+    config_path: str = "/app/config.yaml",
+    json_output: bool = False,
+    report_path: str | None = None,
+) -> int:
+    """Run one read-only preview and report it. Returns the exit code."""
+    preview: dict = {"files": []}
+    try:
+        await main(config_path, preview=preview)
+        report = build_report(preview["files"], preview.get("summary", {}))
+    except (Exception, SystemExit) as e:
+        error = (
+            "Telegram login failed, see the log above"
+            if isinstance(e, SystemExit)
+            else str(e) or type(e).__name__
+        )
+        report = {"ok": False, "dry_run": True, "error": error}
+        if not json_output:
+            print(f"Preview failed: {error}", file=sys.stderr)
+
+    text = json.dumps(report, indent=2)
+    if report_path:
+        Path(report_path).write_text(text + "\n", encoding="utf-8")
+    if json_output:
+        print(text)
+    return 0 if report["ok"] else 1
+
+
 if __name__ == "__main__":
     args = parse_args(sys.argv[1:])
     if args.validate:
         sys.exit(asyncio.run(run_validate(json_output=args.json)))
+    if args.preview:
+        sys.exit(asyncio.run(run_preview(json_output=args.json, report_path=args.report)))
     try:
         asyncio.run(main())
     except KeyboardInterrupt:

@@ -121,6 +121,8 @@ Errors are listed by field path, `--json` prints them as JSON, and the exit code
 
 ### Dry run
 
+For a structured report of the same preview, run `docker compose run --rm telegram-downloader python3 -m src.main --preview --json`. It lists each file with the action and the reason for a skip, and writes nothing.
+
 Preview what a run would download without writing anything:
 
 ```yaml
