@@ -362,6 +362,38 @@ class TestPreviewFailureModes:
         assert [f["file"] for f in report["files"]] == ["book.pdf"]
 
     @pytest.mark.asyncio
+    async def test_a_source_dropped_at_startup_makes_the_preview_not_ok(self, tmp_path, monkeypatch, capsys):
+        cfg = preview_config(tmp_path)
+        cfg.sources.append(SourceConfig(url="https://t.me/inaccessible"))
+        patch_preview_io(monkeypatch, cfg, [make_msg(10, "book.pdf")])
+
+        code = await run_preview(json_output=True)
+
+        report = json.loads(capsys.readouterr().out)
+        assert code == 1
+        assert report["ok"] is False
+        assert (report["summary"]["sources_checked"], report["summary"]["sources_failed"]) == (2, 1)
+        assert [f["file"] for f in report["files"]] == ["book.pdf"]
+
+    @pytest.mark.asyncio
+    async def test_files_found_before_every_source_failed_are_kept(self, tmp_path, monkeypatch, capsys):
+        cfg = preview_config(tmp_path)
+        patch_preview_io(monkeypatch, cfg, [make_msg(10, "book.pdf"), make_msg(11, "next.pdf")])
+
+        async def fail_after_first(*args, **kwargs):
+            yield make_msg(10, "book.pdf")
+            raise RuntimeError("channel went away")
+
+        monkeypatch.setattr(YieldingSource, "iterate_new_media", fail_after_first)
+
+        code = await run_preview(json_output=True)
+
+        report = json.loads(capsys.readouterr().out)
+        assert code == 1
+        assert report["ok"] is False and report["error"]
+        assert [f["file"] for f in report["files"]] == ["book.pdf"]
+
+    @pytest.mark.asyncio
     async def test_an_unwritable_report_path_still_gives_json_and_exit_1(self, tmp_path, monkeypatch, capsys):
         patch_preview_io(monkeypatch, preview_config(tmp_path), [make_msg(10, "book.pdf")])
 

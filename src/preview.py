@@ -1,15 +1,16 @@
 """Report for `python -m src.main --preview`."""
 
 
-def build_report(files: list[dict], summary: dict) -> dict:
+def build_report(files: list[dict], summary: dict, rejected: int = 0) -> dict:
     """Wrap the per-file preview entries with totals.
 
     A source that failed during the scan makes the preview incomplete, so the
-    report is not ok then, although the files found are still listed.
+    report is not ok then, although the files found are still listed. Sources
+    that startup dropped as inaccessible (rejected) count as failed too.
     """
     downloads = [f for f in files if f["action"] == "download"]
-    checked = summary.get("sources_checked", 0)
-    failed = summary.get("sources_failed", 0)
+    checked = summary.get("sources_checked", 0) + rejected
+    failed = summary.get("sources_failed", 0) + rejected
     report = {
         "ok": failed == 0,
         "dry_run": True,

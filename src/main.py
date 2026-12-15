@@ -1035,6 +1035,8 @@ async def main(
             log.debug("Successfully connected to Telegram!")
             # Startup validation (BLOCKER 3 FIX: parse sources once, store result)
             sources_with_filters = await startup_validation(cfg, log, client)
+            if preview is not None:
+                preview["rejected"] = max(0, len(cfg.sources) - len(sources_with_filters))
 
             # Branch based on daemon mode
             if cfg.daemon.enabled:
@@ -1101,14 +1103,17 @@ async def run_preview(
     preview: dict = {"files": []}
     try:
         await main(config_path, preview=preview)
-        report = build_report(preview["files"], preview.get("summary", {}))
+        report = build_report(preview["files"], preview.get("summary", {}), preview.get("rejected", 0))
     except (Exception, SystemExit) as e:
         error = (
             "Telegram login failed, see the log above"
             if isinstance(e, SystemExit)
             else str(e) or type(e).__name__
         )
-        report = {"ok": False, "dry_run": True, "error": error}
+        # Keep what was collected before the failure
+        report = build_report(preview["files"], preview.get("summary", {}), preview.get("rejected", 0))
+        report["ok"] = False
+        report["error"] = error
         if not json_output:
             print(f"Preview failed: {error}", file=sys.stderr)
 
