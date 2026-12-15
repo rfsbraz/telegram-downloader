@@ -99,12 +99,15 @@ def _check_storage(cfg, report: _Report) -> bool:
     """Read-only checks on the paths. Returns False when no session is available."""
     download_dir = Path(cfg.download_dir)
     nearest = download_dir
-    while not nearest.exists() and nearest != nearest.parent:
-        nearest = nearest.parent
-    if not nearest.is_dir():
-        report.error("storage", "download_dir", f"{nearest} is not a directory, so {download_dir} cannot be created")
-    elif not os.access(nearest, os.W_OK | os.X_OK):
-        report.error("storage", "download_dir", f"{download_dir} is not writable (checked {nearest})")
+    try:
+        while not nearest.exists() and nearest != nearest.parent:
+            nearest = nearest.parent
+        if not nearest.is_dir():
+            report.error("storage", "download_dir", f"{nearest} is not a directory, so {download_dir} cannot be created")
+        elif not os.access(nearest, os.W_OK | os.X_OK):
+            report.error("storage", "download_dir", f"{download_dir} is not writable (checked {nearest})")
+    except OSError as e:
+        report.error("storage", "download_dir", f"Cannot inspect {download_dir}: {e}")
     try:
         reserve = diskspace.reserve_bytes(cfg)
         free = diskspace.free_bytes(download_dir)
@@ -120,18 +123,29 @@ def _check_storage(cfg, report: _Report) -> bool:
 
     session_ok = True
     if not getattr(cfg, "session_string", None):
-        session_file = Path(cfg.session_dir) / SESSION_FILE
-        if not session_file.is_file():
+        session_dir = Path(cfg.session_dir)
+        session_file = session_dir / SESSION_FILE
+        try:
+            if not session_file.is_file():
+                session_ok = False
+                report.error(
+                    "storage",
+                    "session_dir",
+                    f"No session file at {session_file}. Run the downloader once "
+                    "interactively to log in.",
+                )
+            elif not os.access(session_file, os.R_OK):
+                session_ok = False
+                report.error("storage", "session_dir", f"The session file {session_file} is not readable")
+            elif not cfg.dry_run and not (
+                os.access(session_file, os.W_OK) and os.access(session_dir, os.W_OK | os.X_OK)
+            ):
+                # A real run updates the session and creates state files beside it
+                session_ok = False
+                report.error("storage", "session_dir", f"{session_dir} and the session file in it must be writable")
+        except OSError as e:
             session_ok = False
-            report.error(
-                "storage",
-                "session_dir",
-                f"No session file at {session_file}. Run the downloader once "
-                "interactively to log in.",
-            )
-        elif not os.access(session_file, os.R_OK):
-            session_ok = False
-            report.error("storage", "session_dir", f"The session file {session_file} is not readable")
+            report.error("storage", "session_dir", f"Cannot inspect {session_file}: {e}")
     report.done("storage")
     return session_ok
 

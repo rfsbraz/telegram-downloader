@@ -331,6 +331,63 @@ class TestMoreFailureModes:
         assert [(e["check"], e["path"]) for e in report["errors"]] == [("storage", "session_dir")]
 
     @pytest.mark.asyncio
+    async def test_invalid_regex_filter_is_a_config_error(self, tmp_path, monkeypatch):
+        make_session(tmp_path)
+        fake_telegram(monkeypatch)
+        config = write_config(tmp_path, "    filters:\n      include_patterns: ['[']\n")
+        report = await validate(config)
+
+        assert report["ok"] is False
+        assert [(e["check"], e["path"]) for e in report["errors"]] == [("config", "sources[0].filters")]
+        assert "[" in report["errors"][0]["message"]
+
+    @pytest.mark.asyncio
+    async def test_session_that_a_real_run_could_not_update(self, tmp_path, monkeypatch):
+        session = make_session(tmp_path)
+        (tmp_path / "downloads").mkdir()
+        session.chmod(0o400)
+        fake_telegram(monkeypatch)
+        try:
+            report = await validate(write_config(tmp_path))
+        finally:
+            session.chmod(0o600)
+
+        assert [(e["check"], e["path"]) for e in report["errors"]] == [("storage", "session_dir")]
+
+    @pytest.mark.asyncio
+    async def test_read_only_session_is_fine_for_a_dry_run(self, tmp_path, monkeypatch):
+        session = make_session(tmp_path)
+        (tmp_path / "downloads").mkdir()
+        session.chmod(0o400)
+        monkeypatch.setenv("TDL_DRY_RUN", "true")
+        fake_telegram(monkeypatch)
+        try:
+            report = await validate(write_config(tmp_path))
+        finally:
+            session.chmod(0o600)
+
+        assert report["errors"] == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("setting, path", [("download_dir", "download_dir"), ("session_dir", "session_dir")])
+    async def test_directory_that_cannot_be_searched_is_a_report(self, setting, path, tmp_path, monkeypatch):
+        locked = tmp_path / "locked"
+        locked.mkdir()
+        fake_telegram(monkeypatch)
+        config = Path(write_config(tmp_path))
+        config.write_text(
+            config.read_text().replace(str(tmp_path / ("downloads" if setting == "download_dir" else "sessions")), str(locked / "inner"))
+        )
+        locked.chmod(0)
+        try:
+            report = await validate(str(config))
+        finally:
+            locked.chmod(0o700)
+
+        assert report["ok"] is False
+        assert path in [e["path"] for e in report["errors"]]
+
+    @pytest.mark.asyncio
     async def test_yaml_that_is_not_a_mapping(self, tmp_path):
         path = tmp_path / "config.yaml"
         path.write_text("- foo\n- bar\n")
@@ -452,6 +509,12 @@ class TestCommandLine:
     def test_json_needs_a_command(self, capsys):
         with pytest.raises(SystemExit) as exit_info:
             parse_args(["--json"])
+        assert exit_info.value.code == 2
+
+    def test_abbreviated_option_is_rejected(self):
+        """The entrypoint only recognises the exact flag, so --val must not select it."""
+        with pytest.raises(SystemExit) as exit_info:
+            parse_args(["--val"])
         assert exit_info.value.code == 2
 
     def test_unknown_option_is_rejected(self):

@@ -33,3 +33,13 @@ class TestBuildFiltersPatterns:
 
         assert await filt.matches(_msg("book.pdf"))
         assert not await filt.matches(_msg("book.tmp.pdf"))
+
+
+class TestInvalidRegex:
+    @pytest.mark.parametrize("field", ["include_patterns", "exclude_patterns"])
+    def test_bad_regex_is_rejected_when_the_filter_is_built(self, field):
+        with pytest.raises(ValueError, match="Invalid regex pattern"):
+            build_filters(GlobalFilters(**{field: ["["]}))
+
+    def test_valid_regex_and_wildcards_still_build(self):
+        build_filters(GlobalFilters(include_patterns=["^[A-Z].*\\.pdf$", "*book*"]))

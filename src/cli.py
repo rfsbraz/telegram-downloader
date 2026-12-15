@@ -9,6 +9,7 @@ import argparse
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m src.main",
+        allow_abbrev=False,
         description="Telegram Media Downloader. With no options it runs the downloader.",
     )
     parser.add_argument(

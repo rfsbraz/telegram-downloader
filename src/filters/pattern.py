@@ -66,6 +66,11 @@ class PatternFilter(BaseFilter):
                 pattern.endswith('$') or
                 any(char in pattern for char in regex_indicators)
             )
+            if is_regex:
+                try:
+                    re.compile(pattern)
+                except re.error as e:
+                    raise ValueError(f"Invalid regex pattern '{pattern}': {e}")
             compiled.append((pattern, is_regex))
 
         return compiled
