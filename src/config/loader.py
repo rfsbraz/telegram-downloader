@@ -53,6 +53,19 @@ def _field_path(loc: tuple) -> str:
     return path
 
 
+def _env_field_path(key_path: str) -> str:
+    """Config field path for a TDL_ variable name given without the prefix, lowercased."""
+    if key_path in NESTED_MAPPINGS:
+        return ".".join(NESTED_MAPPINGS[key_path])
+    match = re.match(r"sources_(\d+)_(.+)$", key_path)
+    if match:
+        index, rest = match.groups()
+        if rest.startswith("filters_"):
+            rest = "filters." + rest[len("filters_"):]
+        return f"sources[{index}].{rest}"
+    return key_path
+
+
 def _field_errors(exc: Exception) -> list[dict]:
     if not isinstance(exc, ValidationError):
         return []
@@ -233,7 +246,13 @@ def _load_from_env() -> dict | None:
         key_path = key[len(prefix):].lower()
 
         # Parse the value based on field type
-        parsed_value = _parse_value(key_path, value)
+        try:
+            parsed_value = _parse_value(key_path, value)
+        except ConfigError as e:
+            raise ConfigError(
+                str(e),
+                [{"path": _env_field_path(key_path), "message": "Value must be an integer"}],
+            ) from None
 
         # Check if it's a flat top-level field
         if key_path in FLAT_FIELDS:
@@ -326,6 +345,10 @@ def _load_from_yaml(path: str) -> dict:
 
     if raw_data is None:
         raise ConfigError(f"Configuration file is empty: {path}")
+    if not isinstance(raw_data, dict):
+        raise ConfigError(
+            f"Configuration file must be a YAML mapping of settings, not a list or a value: {path}"
+        )
 
     # Substitute environment variables in YAML values
     return _substitute_env_vars(raw_data)

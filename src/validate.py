@@ -101,7 +101,9 @@ def _check_storage(cfg, report: _Report) -> bool:
     nearest = download_dir
     while not nearest.exists() and nearest != nearest.parent:
         nearest = nearest.parent
-    if not os.access(nearest, os.W_OK):
+    if not nearest.is_dir():
+        report.error("storage", "download_dir", f"{nearest} is not a directory, so {download_dir} cannot be created")
+    elif not os.access(nearest, os.W_OK | os.X_OK):
         report.error("storage", "download_dir", f"{download_dir} is not writable (checked {nearest})")
     try:
         reserve = diskspace.reserve_bytes(cfg)
@@ -127,6 +129,9 @@ def _check_storage(cfg, report: _Report) -> bool:
                 f"No session file at {session_file}. Run the downloader once "
                 "interactively to log in.",
             )
+        elif not os.access(session_file, os.R_OK):
+            session_ok = False
+            report.error("storage", "session_dir", f"The session file {session_file} is not readable")
     report.done("storage")
     return session_ok
 
@@ -167,6 +172,9 @@ async def validate(config_path: str = "/app/config.yaml") -> dict:
         else:
             report.error("config", None, str(e))
         return report.as_dict()
+    except Exception as e:
+        report.error("config", None, f"Cannot load the config: {e}")
+        return report.as_dict()
     _check_config_sources(cfg, report)
     report.done("config")
     if report.errors:
@@ -178,7 +186,7 @@ async def validate(config_path: str = "/app/config.yaml") -> dict:
     # dry_run makes create_client open a throwaway copy of the session file
     try:
         client = create_client(cfg.model_copy(update={"dry_run": True}))
-    except ValueError as e:
+    except (ValueError, OSError) as e:
         report.error("telegram", None, str(e))
         return report.as_dict()
     try:

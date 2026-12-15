@@ -143,7 +143,7 @@ It checks the config, the download and session paths, the Telegram login and eac
 }
 ```
 
-It never downloads anything and never writes: the session is opened from a throwaway copy, no directory is created, and the state database is not touched. It needs an existing login, so run the downloader once interactively first. It does not test notification webhooks.
+It never downloads anything and never writes: the session is opened from a throwaway copy, no directory is created, the state database is not touched, and the container entrypoint skips its ownership fix for this option. It needs an existing login, so run the downloader once interactively first. It does not test notification webhooks.
 
 Running the program with no options starts the downloader as before. Unknown options are rejected.
 

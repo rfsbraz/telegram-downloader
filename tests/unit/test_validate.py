@@ -274,6 +274,113 @@ class TestTelegramAndStorage:
         assert [e["path"] for e in report["errors"]] == ["min_free_space"]
 
 
+class TestMoreFailureModes:
+    @pytest.mark.asyncio
+    async def test_download_dir_that_is_a_file(self, tmp_path, monkeypatch):
+        make_session(tmp_path)
+        (tmp_path / "downloads").write_text("not a directory")
+        fake_telegram(monkeypatch)
+
+        report = await validate(write_config(tmp_path))
+
+        assert [e["path"] for e in report["errors"]] == ["download_dir"]
+        assert "not a directory" in report["errors"][0]["message"]
+
+    @pytest.mark.asyncio
+    async def test_download_dir_below_a_file(self, tmp_path, monkeypatch):
+        make_session(tmp_path)
+        (tmp_path / "downloads").write_text("not a directory")
+        path = Path(write_config(tmp_path))
+        path.write_text(path.read_text().replace("downloads", "downloads/sub"))
+        fake_telegram(monkeypatch)
+
+        report = await validate(str(path))
+
+        assert [e["path"] for e in report["errors"]] == ["download_dir"]
+
+    @pytest.mark.asyncio
+    async def test_session_that_cannot_be_copied_is_a_report_not_a_traceback(
+        self, tmp_path, monkeypatch
+    ):
+        make_session(tmp_path)
+        fake_telegram(monkeypatch)
+        from src import validate as validate_module
+
+        def denied(cfg):
+            raise PermissionError("[Errno 13] Permission denied")
+
+        monkeypatch.setattr(validate_module, "create_client", denied)
+
+        report = await validate(write_config(tmp_path))
+
+        assert report["ok"] is False
+        assert [e["check"] for e in report["errors"]] == ["telegram"]
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root can read anything")
+    @pytest.mark.asyncio
+    async def test_unreadable_session_file(self, tmp_path, monkeypatch):
+        session = make_session(tmp_path)
+        (tmp_path / "downloads").mkdir()
+        session.chmod(0)
+        fake_telegram(monkeypatch)
+        try:
+            report = await validate(write_config(tmp_path))
+        finally:
+            session.chmod(0o600)
+
+        assert [(e["check"], e["path"]) for e in report["errors"]] == [("storage", "session_dir")]
+
+    @pytest.mark.asyncio
+    async def test_yaml_that_is_not_a_mapping(self, tmp_path):
+        path = tmp_path / "config.yaml"
+        path.write_text("- foo\n- bar\n")
+
+        report = await validate(str(path))
+
+        assert report["ok"] is False
+        assert report["errors"][0]["check"] == "config"
+        assert "mapping" in report["errors"][0]["message"]
+
+    @pytest.mark.asyncio
+    async def test_unexpected_loader_failure_is_still_a_report(self, tmp_path, monkeypatch):
+        from src import validate as validate_module
+
+        def boom(path):
+            raise RuntimeError("something odd")
+
+        monkeypatch.setattr(validate_module, "load_config", boom)
+
+        report = await validate(str(tmp_path / "config.yaml"))
+
+        assert report["ok"] is False and "something odd" in report["errors"][0]["message"]
+
+
+class TestEnvironmentErrorPaths:
+    """Bad values in TDL_ variables fail before pydantic sees them, but keep their field path."""
+
+    @pytest.mark.parametrize(
+        "variable,path",
+        [
+            ("TDL_API_ID", "api_id"),
+            ("TDL_SOURCES_1_CHAT_ID", "sources[1].chat_id"),
+            ("TDL_SOURCES_0_TOPIC_ID", "sources[0].topic_id"),
+            ("TDL_DAEMON_CHECK_INTERVAL", "daemon.check_interval"),
+            ("TDL_METRICS_PORT", "metrics.port"),
+            ("TDL_MAX_RETRIES", "max_retries"),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_integer_variable(self, variable, path, monkeypatch, tmp_path):
+        monkeypatch.setenv("TDL_API_ID", "1")
+        monkeypatch.setenv("TDL_API_HASH", "x")
+        monkeypatch.setenv(variable, "abc")
+
+        report = await validate(str(tmp_path / "missing.yaml"))
+
+        assert [e["path"] for e in report["errors"]] == [path]
+        assert "abc" not in report["errors"][0]["message"]
+
+
 class TestOutputAndExitCode:
     @pytest.mark.asyncio
     async def test_json_output_and_exit_code_on_failure(self, tmp_path, capsys):
