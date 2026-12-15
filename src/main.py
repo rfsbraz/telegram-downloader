@@ -946,13 +946,13 @@ async def main(
     pending = PendingDownloads(str(state_db_path), ephemeral=dry_run)
     log.info("Pending downloads queue initialized")
 
-    # Log credentials for debugging (mask sensitive parts)
+    # Log which credentials are set, never their values
     log.debug("=" * 50)
     log.debug("AUTHENTICATION DEBUG INFO")
     log.debug("=" * 50)
     log.debug(f"API ID: {cfg.api_id}")
-    log.debug(f"API Hash: {cfg.api_hash[:8]}...{cfg.api_hash[-4:]}" if cfg.api_hash else "API Hash: None")
-    log.debug(f"Phone Number: {cfg.phone_number}")
+    log.debug(f"API Hash: {'set' if cfg.api_hash else 'None'}")
+    log.debug(f"Phone Number: {'set' if cfg.phone_number else 'None'}")
     log.debug(f"Session Dir: {cfg.session_dir}")
     log.debug(f"Test Mode: {cfg.test_mode}")
     log.debug("=" * 50)
