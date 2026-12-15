@@ -117,7 +117,7 @@ Check the config, the Telegram login, the sources and the storage paths without 
 docker compose run --rm telegram-downloader python3 -m src.main --validate
 ```
 
-Errors are listed by field path, `--json` prints them as JSON, and the exit code is 1 when a check fails. It downloads and writes nothing.
+Errors are listed by field path, `--json` prints them as JSON, and the exit code is 1 when a check fails. It downloads nothing, leaves your files, session and state as they are, and never starts a login.
 
 ### Dry run
 
