@@ -163,7 +163,7 @@ class TestSkill:
 
     def test_only_names_command_line_options_that_exist(self):
         used = set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", SKILL.read_text(encoding="utf-8")))
-        used.discard("--rm")  # docker compose run, not ours
+        used -= {"--rm", "--force-recreate"}  # docker compose options, not ours
         assert {"--validate", "--preview", "--json"} <= used
         assert used <= option_strings()
 
@@ -181,6 +181,19 @@ class TestSkill:
         assert "every source removed" in text
         assert "placeholder" not in text
         assert "interactively" not in text
+
+    def test_start_step_is_scoped_and_matches_how_the_app_picks_its_mode(self):
+        """Copilot: bare compose commands touch other services, and daemon mode decides the run."""
+        text = SKILL.read_text(encoding="utf-8")
+        step = text[text.index("7. After an explicit yes") :].split("\n\n")[0]
+        assert "docker compose up -d" not in step.replace("docker compose up -d --force-recreate <service>", "")
+        assert "--force-recreate <service>" in step
+        assert "TDL_DAEMON_ENABLED=false" in step
+
+    def test_preview_limits_are_disclosed(self):
+        text = SKILL.read_text(encoding="utf-8")
+        assert "max_downloads_per_run" in text
+        assert "pending" in text
 
     def test_only_trusts_a_preview_that_passed(self):
         text = SKILL.read_text(encoding="utf-8")
