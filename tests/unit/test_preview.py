@@ -95,6 +95,33 @@ class TestReportEntries:
         assert summary["files_downloaded"] == 1 and summary["dry_run"] is True
 
 
+class TestPhotosDisabledEntries:
+    @pytest.mark.asyncio
+    async def test_report_has_the_photo_name_and_size_not_a_placeholder(self, tmp_path, monkeypatch, caplog):
+        from src.media import photo_filename
+        from tests.unit.media.test_include_photos import photo_msg
+
+        msg = photo_msg(msg_id=30, file_unique_id="photo-a", file_size=80000)
+        args, *_ = make_run_args(tmp_path, [msg], monkeypatch, include_photos=False)
+        files: list[dict] = []
+
+        with caplog.at_level(logging.INFO):
+            await run_check(*args, report=files)
+
+        assert files == [
+            {
+                "source": "Preview Channel",
+                "file": photo_filename(msg),
+                "size": 80000,
+                "action": "skip",
+                "reason": "photos disabled",
+                "destination": None,
+            }
+        ]
+        # The existing log line is unchanged
+        assert "Would skip (photos disabled): message_30 (0 B) from Preview Channel" in caplog.text
+
+
 class TestBuildReport:
     def test_summary_counts_and_bytes(self):
         files = [
@@ -114,6 +141,12 @@ class TestBuildReport:
             "bytes_to_download": 15,
         }
         assert report["files"] == files
+
+    def test_a_failed_source_makes_the_report_not_ok(self):
+        report = build_report([], {"sources_checked": 2, "sources_failed": 1})
+
+        assert report["ok"] is False
+        assert "1 of 2" in report["error"]
 
 
 def preview_config(tmp_path: Path) -> Config:
@@ -275,6 +308,70 @@ class TestRunPreview:
         report = json.loads(capsys.readouterr().out)
         assert code == 1
         assert report["ok"] is False and report["error"]
+
+
+class TestPreviewFailureModes:
+    @pytest.mark.asyncio
+    async def test_a_revoked_session_does_not_touch_the_health_file(self, tmp_path, monkeypatch, capsys):
+        from pyrogram.errors import AuthKeyUnregistered
+
+        cfg = preview_config(tmp_path)
+        cfg = cfg.model_copy(update={"daemon": cfg.daemon.model_copy(
+            update={"health_file": tmp_path / "health" / "status.txt"}
+        )})
+        patch_preview_io(monkeypatch, cfg, [])
+
+        async def revoked(config, log, client):
+            raise AuthKeyUnregistered()
+
+        monkeypatch.setattr(main_module, "startup_validation", revoked)
+        before = tree(tmp_path)
+
+        code = await run_preview(json_output=True)
+
+        assert code == 1
+        assert json.loads(capsys.readouterr().out)["ok"] is False
+        assert tree(tmp_path) == before
+        assert not (tmp_path / "health").exists()
+
+    @pytest.mark.asyncio
+    async def test_a_partly_failed_preview_exits_1_but_keeps_the_files(self, tmp_path, monkeypatch, capsys):
+        cfg = preview_config(tmp_path)
+        patch_preview_io(monkeypatch, cfg, [make_msg(10, "book.pdf")])
+        broken = YieldingSource("Broken Channel", [])
+
+        async def failing_iterate(last_seen_id):
+            raise RuntimeError("channel went away")
+            yield
+
+        broken.iterate_new_media = failing_iterate
+        original = main_module.startup_validation
+
+        async def two_sources(config, log, client):
+            good = await original(config, log, client)
+            return good + [(broken, good[0][1], good[0][2])]
+
+        monkeypatch.setattr(main_module, "startup_validation", two_sources)
+
+        code = await run_preview(json_output=True)
+
+        report = json.loads(capsys.readouterr().out)
+        assert code == 1
+        assert report["ok"] is False
+        assert report["summary"]["sources_failed"] == 1
+        assert [f["file"] for f in report["files"]] == ["book.pdf"]
+
+    @pytest.mark.asyncio
+    async def test_an_unwritable_report_path_still_gives_json_and_exit_1(self, tmp_path, monkeypatch, capsys):
+        patch_preview_io(monkeypatch, preview_config(tmp_path), [make_msg(10, "book.pdf")])
+
+        code = await run_preview(json_output=True, report_path=str(tmp_path / "missing" / "out.json"))
+
+        report = json.loads(capsys.readouterr().out)
+        assert code == 1
+        assert report["ok"] is False
+        assert "missing" in report["error"]
+        assert [f["file"] for f in report["files"]] == ["book.pdf"]
 
 
 class TestSetupLoggingStream:

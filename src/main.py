@@ -192,6 +192,9 @@ async def dry_run_source(
                     f"Would skip ({reason}): {fname} ({format_bytes(size)}) from {display_name}"
                 )
                 stats["skipped_filter"] += 1
+                if report is not None and not include_photos:
+                    # The log keeps the generic name. The report gets the photo's own.
+                    fname, size = _media_info(msg, True)[1:3]
                 note(fname, size, "skip", reason)
                 continue
             candidates.append((msg.id, fname, size, unique))
@@ -1068,6 +1071,10 @@ async def main(
                 if notification_manager:
                     await notify_low_disk_space(notification_manager, summary)
     except AUTH_ERRORS as e:
+        if preview is not None:
+            # handle_auth_failure writes the daemon's health file, and preview is read-only
+            log.error(f"Telegram login failed: {e}")
+            raise SystemExit(1)
         await handle_auth_failure(cfg, log, notification_manager, e)
         if not cfg.daemon.enabled:
             raise SystemExit(1)
@@ -1105,11 +1112,16 @@ async def run_preview(
         if not json_output:
             print(f"Preview failed: {error}", file=sys.stderr)
 
-    text = json.dumps(report, indent=2)
     if report_path:
-        Path(report_path).write_text(text + "\n", encoding="utf-8")
+        try:
+            Path(report_path).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        except OSError as e:
+            report["ok"] = False
+            report["error"] = f"Cannot write the report to {report_path}: {e}"
+            if not json_output:
+                print(f"Preview failed: {report['error']}", file=sys.stderr)
     if json_output:
-        print(text)
+        print(json.dumps(report, indent=2))
     return 0 if report["ok"] else 1
 
 

@@ -2,17 +2,26 @@
 
 
 def build_report(files: list[dict], summary: dict) -> dict:
-    """Wrap the per-file preview entries with totals."""
+    """Wrap the per-file preview entries with totals.
+
+    A source that failed during the scan makes the preview incomplete, so the
+    report is not ok then, although the files found are still listed.
+    """
     downloads = [f for f in files if f["action"] == "download"]
-    return {
-        "ok": True,
+    checked = summary.get("sources_checked", 0)
+    failed = summary.get("sources_failed", 0)
+    report = {
+        "ok": failed == 0,
         "dry_run": True,
         "summary": {
-            "sources_checked": summary.get("sources_checked", 0),
-            "sources_failed": summary.get("sources_failed", 0),
+            "sources_checked": checked,
+            "sources_failed": failed,
             "would_download": len(downloads),
             "would_skip": len(files) - len(downloads),
             "bytes_to_download": sum(f["size"] for f in downloads),
         },
         "files": files,
     }
+    if failed:
+        report["error"] = f"{failed} of {checked} source(s) failed, see the log"
+    return report
