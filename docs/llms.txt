@@ -2,7 +2,7 @@
 
 > A self-hosted daemon that downloads media from Telegram channels, groups, forum topics and private chats into folders on disk. It filters by file type, size, date and name, skips duplicates, and runs in Docker. Configure it with TDL_ environment variables or a config.yaml file.
 
-The program has three modes. With no options it downloads. `python -m src.main --validate` checks a config and the Telegram login without downloading. `python -m src.main --preview --json` reports what a run would download without downloading. Both write nothing. A real run needs a Telegram login made once, interactively, by the user. Never ask the user to paste their API hash, phone number or session into a chat.
+The program has three modes. With no options it downloads. `python -m src.main --validate` checks a config and the Telegram login without downloading. `python -m src.main --preview --json` reports what a run would download without downloading. Both only read from Telegram. They download nothing, leave the download folder, the session and the state files as they are, and never start a login: a session that is not logged in stops them with an error. A real run needs a Telegram login made once, interactively, by the user. Never ask the user to paste their API hash, phone number or session into a chat.
 
 ## Docs
 

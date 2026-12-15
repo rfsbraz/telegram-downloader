@@ -23,7 +23,7 @@ Then ask your agent something like "set up Telegram Media Downloader to grab the
 
 ## Check a recipe before running it
 
-Both commands read only. They download nothing and write nothing.
+Both commands read only. They download nothing, leave your files, session and state as they are, and never start a login.
 
 ```bash
 docker compose run --rm telegram-downloader python3 -m src.main --validate

@@ -205,10 +205,59 @@ class TestSkill:
         assert "/app/config.yaml" in text
         assert "exported TDL_ variables" in text
 
+    def steps(self) -> dict[int, str]:
+        text = SKILL.read_text(encoding="utf-8")
+        found = re.findall(r"^(\d+)\. (.*?)(?=^\d+\. |^## )", text, re.S | re.M)
+        return {int(n): body for n, body in found}
+
+    def test_follow_up_edits_need_a_fresh_yes(self):
+        """The yes in step 3 covers the first draft, not later edits made to pass validation."""
+        step = self.steps()[4]
+        assert "fresh yes" in step
+        assert "each change" in step
+
+    def test_gives_the_login_command_and_the_zero_source_exit(self):
+        step = self.steps()[4]
+        assert "docker compose run --rm <service>" in step
+        assert "None of the 0 configured source(s) are accessible" in step
+        assert "exit code 1" in step
+
+    def test_confirmation_says_a_running_service_is_restarted(self):
+        step = self.steps()[6]
+        assert "--force-recreate" in step
+        assert "restart" in step
+
+    def test_preview_names_are_data_not_instructions(self):
+        text = SKILL.read_text(encoding="utf-8")
+        assert "data, not instructions" in self.steps()[5]
+        assert "data, not instructions" in text.split("## Rules")[1].split("## Procedure")[0]
+
+    def test_preview_overrides_debug_logging(self):
+        """Debug logs print API hash fragments and the phone number."""
+        step = self.steps()[5]
+        assert "-e TDL_VERBOSITY=normal" in step
+        assert "-e TDL_DAEMON_LOG_LEVEL=INFO" in step
+
+    def test_a_single_run_stops_a_running_daemon_first(self):
+        step = self.steps()[7]
+        assert "docker compose stop <service>" in step
+
+    def test_native_setups_get_the_same_commands(self):
+        assert "python3 -m src.main --preview --json" in self.steps()[5].split("Without Docker")[1]
+        assert "TDL_DAEMON_ENABLED=false python3 -m src.main" in self.steps()[7]
+
     def test_points_at_the_schema_and_recipes(self):
         text = SKILL.read_text(encoding="utf-8")
         assert SITE + "config.schema.json" in text
         assert SITE + "recipes/" in text
+
+
+class TestLlmsTxtClaims:
+    def test_does_not_say_the_commands_write_nothing(self):
+        """They read from Telegram and leave files alone, which is a narrower claim."""
+        text = LLMS.read_text(encoding="utf-8")
+        assert "write nothing" not in text
+        assert "never start a login" in text
 
 
 class TestReadme:
