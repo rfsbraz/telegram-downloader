@@ -26,7 +26,7 @@ References, read them before drafting:
 
 ## Procedure
 
-1. Find out how it runs. Look for a `docker-compose.yml` or `config.yaml` and the service name. Read it before changing it. If there is none, start from the [quick start](https://rfsbraz.github.io/telegram-downloader/quickstart/).
+1. Find out how it runs. Look for a `docker-compose.yml` or `config.yaml` and the service name. Read it before changing it. If there is none, start from the [quick start](https://rfsbraz.github.io/telegram-downloader/quickstart/). Without Docker, the program reads `config.yaml` only from `/app/config.yaml`, so for a native clone set the settings as exported TDL_ variables in the shell instead.
 2. Ask what the user wants, one question at a time, and only for what is missing: the chats (t.me links), the file types, size limits, a date cut-off, name patterns, how often to check, and whether to be notified. Say what you assume for anything the user skips.
 3. Draft the settings as `TDL_` variables for the compose file, or as `config.yaml`, whichever the user already uses. Start from the closest recipe. Use the schema to check names, types and limits. Show the draft and apply it once the user agrees.
 4. Validate. Run:
@@ -35,7 +35,7 @@ References, read them before drafting:
    docker compose run --rm <service> python3 -m src.main --validate --json
    ```
 
-   Without Docker, run `python3 -m src.main --validate --json` in the clone. The exit code is 0 when everything passes. Each error has a `path` such as `sources[1].url` or `daemon.check_interval`. Fix the setting at that path and run it again until `ok` is true. If the session check fails, the user has to log in once: ask them to run the downloader interactively and enter the code Telegram sends them. Wait for them to finish. You cannot do this step.
+   Without Docker, run `python3 -m src.main --validate --json` in the clone. The exit code is 0 when everything passes. Each error has a `path` such as `sources[1].url` or `daemon.check_interval`. Fix the setting at that path and run it again until `ok` is true. If it reports no session, stop. The login has to exist first, and you cannot make it for the user. Logging in starts the downloader once, so tell them to do it with the placeholder channel from the quick start, which does not exist and downloads nothing, or before any real source is in the compose file. They enter the code Telegram sends them. Do not log in yourself. When they say it is done, run `--validate` again.
 5. Preview. Run:
 
    ```

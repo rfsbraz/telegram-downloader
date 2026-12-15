@@ -140,7 +140,7 @@ See [Validate the config](configuration.md#validate-the-config) and [Preview rep
 === "Environment Variables"
 
     ```yaml
-    - TDL_SOURCES_0_URL=https://t.me/c/1234567890/1
+    - TDL_SOURCES_0_URL=https://t.me/c/1234567890
     - TDL_GLOBAL_FILTERS_EXTENSIONS=.pdf
     - TDL_GLOBAL_FILTERS_INCLUDE_PHOTOS=true
     ```
@@ -149,7 +149,7 @@ See [Validate the config](configuration.md#validate-the-config) and [Preview rep
 
     ```yaml
     sources:
-      - url: https://t.me/c/1234567890/1
+      - url: https://t.me/c/1234567890
     global_filters:
       extensions: [".pdf"]
       include_photos: true
@@ -198,10 +198,13 @@ See [Validate the config](configuration.md#validate-the-config) and [Preview rep
 
 ## I want a Discord message when downloads finish
 
+Notifications are sent by daemon mode, so this recipe turns it on.
+
 === "Environment Variables"
 
     ```yaml
     - TDL_SOURCES_0_URL=https://t.me/example_books
+    - TDL_DAEMON_ENABLED=true
     - TDL_NOTIFICATIONS_ENABLED=true
     - TDL_NOTIFICATIONS_DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/123/abc
     ```
@@ -211,6 +214,8 @@ See [Validate the config](configuration.md#validate-the-config) and [Preview rep
     ```yaml
     sources:
       - url: https://t.me/example_books
+    daemon:
+      enabled: true
     notifications:
       enabled: true
       discord_webhook_url: https://discord.com/api/webhooks/123/abc

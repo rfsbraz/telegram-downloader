@@ -125,6 +125,21 @@ class TestRecipes:
         assert from_env == from_yaml
         assert from_env.sources, "a recipe needs at least one source"
 
+    @pytest.mark.parametrize("heading,env,yml", recipes(), ids=lambda v: str(v)[:40])
+    def test_urls_parse_and_only_the_topic_recipe_has_a_topic(self, heading, env, yml):
+        from src.config.url_parser import parse_telegram_url
+
+        for source in yaml.safe_load(yml)["sources"]:
+            _, topic = parse_telegram_url(source["url"])
+            assert (topic is not None) == ("topic" in heading), (heading, source["url"])
+
+    @pytest.mark.parametrize("heading,env,yml", recipes(), ids=lambda v: str(v)[:40])
+    def test_notifications_come_with_the_daemon(self, heading, env, yml):
+        """Completion messages are sent by the daemon only."""
+        config = yaml.safe_load(yml)
+        if config.get("notifications", {}).get("enabled"):
+            assert config["daemon"]["enabled"] is True
+
     def test_page_is_in_the_nav(self):
         assert "recipes.md" in (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
 
@@ -159,6 +174,18 @@ class TestSkill:
     def test_never_starts_a_real_run_without_a_yes(self):
         text = SKILL.read_text(encoding="utf-8")
         assert "Do not start a real run" in text
+
+    def test_does_not_start_the_downloader_to_log_in(self):
+        """The first login starts a normal run, so the skill leaves it to the user."""
+        text = SKILL.read_text(encoding="utf-8")
+        assert "placeholder" in text
+        assert "interactively" not in text
+
+    def test_native_setups_use_environment_variables(self):
+        """The program reads config.yaml only from /app/config.yaml."""
+        text = SKILL.read_text(encoding="utf-8")
+        assert "/app/config.yaml" in text
+        assert "exported TDL_ variables" in text
 
     def test_points_at_the_schema_and_recipes(self):
         text = SKILL.read_text(encoding="utf-8")
