@@ -5,6 +5,7 @@ Checks the config, the Telegram login, each source and the storage paths,
 reports errors by field path, and never downloads or writes anything.
 """
 import json
+import logging
 import os
 import runpy
 import sqlite3
@@ -576,19 +577,67 @@ class TestStrictBooleanEnvironmentValues:
         if json_output:
             report = json.loads(out)
             assert report["ok"] is False
-            assert [e["path"] for e in report["errors"]] == [path]
-            assert "boolean" in report["errors"][0]["message"]
+            boolean_errors = [e for e in report["errors"] if e["message"] == "Value must be a boolean"]
+            assert [e["path"] for e in boolean_errors] == [path]
         else:
             assert path in out
 
-    @pytest.mark.parametrize("variable,path", BOOL_ENV_PATHS)
-    def test_startup_rejects_a_misspelt_boolean(self, variable, path, monkeypatch, tmp_path):
+    @pytest.mark.parametrize("variable", ["TDL_DRY_RUN", "TDL_TEST_MODE"])
+    def test_startup_rejects_a_misspelt_safety_boolean(self, variable, monkeypatch, tmp_path):
         monkeypatch.setenv("TDL_API_ID", "1")
         monkeypatch.setenv("TDL_API_HASH", "x")
         monkeypatch.setenv(variable, "ture")
 
         with pytest.raises(ConfigError, match="boolean"):
             load_config(str(tmp_path / "missing.yaml"))
+
+    @pytest.mark.parametrize(
+        "variable,read",
+        [
+            ("TDL_TRACK_DOWNLOADS", lambda c: c.track_downloads),
+            ("TDL_DAEMON_ENABLED", lambda c: c.daemon.enabled),
+            ("TDL_NOTIFICATIONS_ENABLED", lambda c: c.notifications.enabled),
+            ("TDL_METRICS_ENABLED", lambda c: c.metrics.enabled),
+            ("TDL_GLOBAL_FILTERS_ALLOW_ARCHIVES", lambda c: c.global_filters.allow_archives),
+            ("TDL_GLOBAL_FILTERS_INCLUDE_PHOTOS", lambda c: c.global_filters.include_photos),
+        ],
+    )
+    def test_startup_warns_and_uses_the_default_for_other_booleans(
+        self, variable, read, monkeypatch, tmp_path, caplog
+    ):
+        monkeypatch.setenv("TDL_API_ID", "1")
+        monkeypatch.setenv("TDL_API_HASH", "x")
+        monkeypatch.delenv(variable, raising=False)
+        default = read(load_config(str(tmp_path / "missing.yaml")))
+        monkeypatch.setenv(variable, "ture")
+
+        with caplog.at_level(logging.WARNING):
+            cfg = load_config(str(tmp_path / "missing.yaml"))
+
+        assert read(cfg) is default
+        assert variable in caplog.text
+
+    @pytest.mark.parametrize(
+        "variable,field",
+        [
+            ("TDL_SOURCES_0_FILTERS_ALLOW_ARCHIVES", "allow_archives"),
+            ("TDL_SOURCES_0_FILTERS_INCLUDE_PHOTOS", "include_photos"),
+        ],
+    )
+    def test_startup_warns_and_ignores_a_misspelt_per_source_boolean(
+        self, variable, field, monkeypatch, tmp_path, caplog
+    ):
+        monkeypatch.setenv("TDL_API_ID", "1")
+        monkeypatch.setenv("TDL_API_HASH", "x")
+        monkeypatch.setenv("TDL_SOURCES_0_URL", "https://t.me/example")
+        monkeypatch.setenv(variable, "ture")
+
+        with caplog.at_level(logging.WARNING):
+            cfg = load_config(str(tmp_path / "missing.yaml"))
+
+        filters = cfg.sources[0].filters
+        assert filters is None or getattr(filters, field) is None
+        assert variable in caplog.text
 
     @pytest.mark.parametrize(
         "value,expected",
