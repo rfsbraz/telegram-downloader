@@ -260,6 +260,11 @@ class TestSkill:
         assert "single-shot" in step
         assert "docker compose ps" in step
 
+    def test_preview_step_says_a_skip_does_not_bind_queued_work(self):
+        step = self.steps()[5]
+        assert "does not inspect the pending queue" in step
+        assert "does not guarantee" in step
+
     def test_native_install_is_stopped_through_its_supervisor_first(self):
         """A native daemon shares the session and state, like a Docker one."""
         step = self.steps()[7]
