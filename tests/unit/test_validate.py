@@ -652,6 +652,107 @@ class TestStrictBooleanEnvironmentValues:
         assert load_config(str(tmp_path / "missing.yaml")).dry_run is expected
 
 
+FALLBACK_BOOL_ENV = [
+    ("TDL_TRACK_DOWNLOADS", lambda c: c.track_downloads, False),
+    ("TDL_DAEMON_ENABLED", lambda c: c.daemon.enabled, False),
+    ("TDL_NOTIFICATIONS_ENABLED", lambda c: c.notifications.enabled, False),
+    ("TDL_METRICS_ENABLED", lambda c: c.metrics.enabled, False),
+    ("TDL_GLOBAL_FILTERS_ALLOW_ARCHIVES", lambda c: c.global_filters.allow_archives, False),
+    ("TDL_GLOBAL_FILTERS_INCLUDE_PHOTOS", lambda c: c.global_filters.include_photos, False),
+]
+
+
+def set_base_env(monkeypatch):
+    monkeypatch.setenv("TDL_API_ID", "1")
+    monkeypatch.setenv("TDL_API_HASH", "x")
+    monkeypatch.setenv("TDL_SOURCES_0_URL", "https://t.me/example")
+
+
+class TestEmptyAndUnrelatedBooleanEnvironmentValues:
+    """An empty boolean value behaved as false on main, and only known boolean settings are booleans."""
+
+    @pytest.mark.parametrize("variable", ["TDL_DRY_RUN", "TDL_TEST_MODE"])
+    def test_startup_treats_an_empty_safety_boolean_as_false_like_main(
+        self, variable, monkeypatch, tmp_path
+    ):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv(variable, "")
+
+        cfg = load_config(str(tmp_path / "missing.yaml"))
+
+        assert getattr(cfg, variable[4:].lower()) is False
+
+    @pytest.mark.parametrize("variable,read,main_value", FALLBACK_BOOL_ENV)
+    def test_startup_treats_an_empty_fallback_boolean_as_false_like_main(
+        self, variable, read, main_value, monkeypatch, tmp_path
+    ):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv(variable, "")
+
+        assert read(load_config(str(tmp_path / "missing.yaml"))) is main_value
+
+    @pytest.mark.parametrize(
+        "variable",
+        ["TDL_DRY_RUN", "TDL_TEST_MODE", "TDL_TRACK_DOWNLOADS", "TDL_DAEMON_ENABLED"],
+    )
+    @pytest.mark.asyncio
+    async def test_validate_accepts_an_empty_boolean_like_main(
+        self, variable, monkeypatch, tmp_path
+    ):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv(variable, "")
+
+        report = await validate(str(tmp_path / "missing.yaml"))
+
+        assert not [e for e in report["errors"] if e["message"] == "Value must be a boolean"]
+
+    @pytest.mark.parametrize("value", ["", "enabled", "ture"])
+    def test_unrelated_variable_ending_in_enabled_is_not_a_boolean(
+        self, value, monkeypatch, tmp_path
+    ):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv("TDL_CUSTOM_ENABLED", value)
+
+        load_config(str(tmp_path / "missing.yaml"))
+
+    @pytest.mark.parametrize("value", ["", "enabled", "ture"])
+    @pytest.mark.asyncio
+    async def test_validate_ignores_an_unrelated_variable_ending_in_enabled(
+        self, value, monkeypatch, tmp_path
+    ):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv("TDL_CUSTOM_ENABLED", value)
+
+        report = await validate(str(tmp_path / "missing.yaml"))
+
+        assert "custom_enabled" not in [e["path"] for e in report["errors"]]
+
+    @pytest.mark.parametrize("value", ["integer", "int", "boolean"])
+    @pytest.mark.asyncio
+    async def test_validate_calls_a_bad_boolean_a_boolean_whatever_the_value(
+        self, value, monkeypatch, tmp_path
+    ):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv("TDL_DRY_RUN", value)
+
+        report = await validate(str(tmp_path / "missing.yaml"))
+
+        assert [(e["path"], e["message"]) for e in report["errors"]] == [
+            ("dry_run", "Value must be a boolean")
+        ]
+
+    @pytest.mark.asyncio
+    async def test_validate_still_calls_a_bad_integer_an_integer(self, monkeypatch, tmp_path):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv("TDL_API_ID", "boolean")
+
+        report = await validate(str(tmp_path / "missing.yaml"))
+
+        assert ("api_id", "Value must be an integer") in [
+            (e["path"], e["message"]) for e in report["errors"]
+        ]
+
+
 class TestOutputAndExitCode:
     @pytest.mark.asyncio
     async def test_json_output_and_exit_code_on_failure(self, tmp_path, capsys):
