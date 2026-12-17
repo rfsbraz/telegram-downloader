@@ -68,10 +68,10 @@ services:
     tty: true
 EOF
 
-docker compose run --rm telegram-downloader
+docker compose run --rm -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO telegram-downloader
 ```
 
-On first run, you'll be prompted for the Telegram verification code sent to your phone. After authentication, restart with `docker compose up -d` for daemon mode.
+On first run, you'll be prompted for the Telegram verification code sent to your phone. After authentication, restart with `docker compose up -d` for daemon mode. If an agent will read the logs, first set `TDL_VERBOSITY=normal` and `TDL_DAEMON_LOG_LEVEL=INFO` in the service's Compose environment, because `docker compose up` has no `-e` option.
 
 Installing on Unraid? See [Install on Unraid](#install-on-unraid) for the template and the first-run login steps.
 
@@ -131,7 +131,7 @@ Errors are listed by field path, `--json` prints them as JSON, and the exit code
 
 ### Dry run
 
-For a structured report of the same preview, run `docker compose run --rm telegram-downloader python3 -m src.main --preview --json`. It lists each file with the action and the reason for a skip. It downloads nothing, leaves your files, session and state as they are, and never starts a login.
+For a structured report of the same preview, run `docker compose run --rm -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO telegram-downloader python3 -m src.main --preview --json`. It lists each file with the action and the reason for a skip. It downloads nothing, leaves your files, session and state as they are, and never starts a login.
 
 Preview what a run would download without writing anything:
 

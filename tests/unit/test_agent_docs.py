@@ -254,6 +254,12 @@ class TestSkill:
         assert "Compose environment" in step
         assert "docker compose up -d --force-recreate <service>" in step
 
+    def test_step_7_checks_for_a_running_single_shot_run_too(self):
+        """A single-shot run (daemon.enabled=false) shares the session and pending queue."""
+        step = self.steps()[7]
+        assert "single-shot" in step
+        assert "docker compose ps" in step
+
     def test_native_install_is_stopped_through_its_supervisor_first(self):
         """A native daemon shares the session and state, like a Docker one."""
         step = self.steps()[7]
@@ -283,6 +289,48 @@ class TestLlmsTxtClaims:
         text = LLMS.read_text(encoding="utf-8")
         assert "write nothing" not in text
         assert "never start a login" in text
+
+
+DOC_SUFFIXES = (".md", ".txt")
+
+
+def doc_files() -> list[Path]:
+    files = [p for p in ROOT.rglob("*") if p.suffix in DOC_SUFFIXES and ".git" not in p.parts]
+    return sorted(files)
+
+
+def preview_commands(text: str) -> list[str]:
+    """Every command that runs --preview, from code blocks or inline code."""
+    found = []
+    for line in text.splitlines():
+        for piece in re.split(r"`", line):
+            if "--preview" in piece and "src.main" in piece:
+                found.append(piece.strip())
+    return found
+
+
+class TestPreviewExamplesKeepSafeLogging:
+    """Debug logging prints the phone number and part of the API hash, so every
+    preview example sets TDL_VERBOSITY=normal and TDL_DAEMON_LOG_LEVEL=INFO."""
+
+    def test_there_are_preview_examples(self):
+        assert any(preview_commands(p.read_text(encoding="utf-8")) for p in doc_files())
+
+    def test_every_preview_example_sets_the_logging_overrides(self):
+        missing = []
+        for path in doc_files():
+            for command in preview_commands(path.read_text(encoding="utf-8")):
+                if "TDL_VERBOSITY=normal" not in command or "TDL_DAEMON_LOG_LEVEL=INFO" not in command:
+                    missing.append(f"{path.relative_to(ROOT)}: {command}")
+        assert missing == []
+
+    def test_no_compose_up_command_uses_dash_e(self):
+        bad = []
+        for path in doc_files():
+            for command in re.findall(r"docker compose up[^`\n]*", path.read_text(encoding="utf-8")):
+                if re.search(r"\s-e(\s|$)", command):
+                    bad.append(f"{path.relative_to(ROOT)}: {command}")
+        assert bad == []
 
 
 class TestReadme:
