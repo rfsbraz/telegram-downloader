@@ -186,7 +186,10 @@ class TestSkill:
         """Copilot: bare compose commands touch other services, and daemon mode decides the run."""
         text = SKILL.read_text(encoding="utf-8")
         step = text[text.index("7. After an explicit yes") :].split("\n\n")[0]
-        assert "docker compose up -d" not in step.replace("docker compose up -d --force-recreate -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO <service>", "")
+        assert "docker compose up -d" not in step.replace("docker compose up -d --force-recreate <service>", "")
+        # docker compose up has no -e option, so no up command may carry one
+        for command in re.findall(r"docker compose up[^`]*", text):
+            assert " -e " not in command, command
         assert "--force-recreate" in step
         assert "TDL_DAEMON_ENABLED=false" in step
 
@@ -245,6 +248,11 @@ class TestSkill:
     def test_native_setups_get_the_same_commands(self):
         assert "python3 -m src.main --preview --json" in self.steps()[5].split("Without Docker")[1]
         assert "TDL_DAEMON_ENABLED=false TDL_VERBOSITY=normal TDL_DAEMON_LOG_LEVEL=INFO python3 -m src.main" in self.steps()[7]
+
+    def test_daemon_start_puts_logging_overrides_in_the_compose_environment(self):
+        step = self.steps()[7]
+        assert "Compose environment" in step
+        assert "docker compose up -d --force-recreate <service>" in step
 
     def test_native_install_is_stopped_through_its_supervisor_first(self):
         """A native daemon shares the session and state, like a Docker one."""
