@@ -83,6 +83,10 @@ LIST_FIELDS = {
 }
 
 # Fields that should be parsed as booleans
+# Spellings accepted for boolean environment variables, compared case-insensitively
+BOOL_TRUE = ("true", "1", "yes", "on")
+BOOL_FALSE = ("false", "0", "no", "off")
+
 BOOL_FIELDS = {
     "enabled",
     "allow_archives",
@@ -180,7 +184,12 @@ def _parse_value(key: str, value: str) -> Any:
     # the key, since fields like include_photos and allow_archives contain
     # underscores. The last token alone ("photos", "archives") is not enough.
     if any(key == f or key.endswith("_" + f) for f in BOOL_FIELDS):
-        return value.lower() in ("true", "1", "yes", "on")
+        lowered = value.lower()
+        if lowered in BOOL_TRUE:
+            return True
+        if lowered in BOOL_FALSE:
+            return False
+        raise ConfigError(f"Invalid boolean value for {key}: {value}")
 
     # Check if it's an integer field (full match or suffix match)
     if key in INT_FIELDS or any(key.endswith(suffix) for suffix in INT_SUFFIXES):
@@ -251,7 +260,10 @@ def _load_from_env() -> dict | None:
         except ConfigError as e:
             raise ConfigError(
                 str(e),
-                [{"path": _env_field_path(key_path), "message": "Value must be an integer"}],
+                [{
+                    "path": _env_field_path(key_path),
+                    "message": "Value must be an integer" if "integer" in str(e) else "Value must be a boolean",
+                }],
             ) from None
 
         # Check if it's a flat top-level field
