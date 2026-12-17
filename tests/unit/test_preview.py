@@ -19,7 +19,7 @@ from src import main as main_module
 from src.cli import parse_args
 from src.config.loader import ConfigError
 from src.config.schema import Config
-from src.main import main, run_check, run_preview, setup_logging
+from src.main import main, run_check, run_preview, setup_logging, startup_validation as REAL_STARTUP
 from src.preview import build_report
 from tests.unit.test_dry_run import YieldingSource, make_msg, make_run_args
 from tests.unit.test_dry_run import DummyClient, _list_state_artifacts
@@ -459,6 +459,55 @@ class TestPreviewFailureModes:
         assert report["ok"] is False
         assert (report["summary"]["sources_checked"], report["summary"]["sources_failed"]) == (2, 1)
         assert [f["file"] for f in report["files"]] == ["book.pdf"]
+
+    @pytest.mark.asyncio
+    async def test_every_source_inaccessible_at_startup_keeps_the_counts(self, tmp_path, monkeypatch, capsys):
+        cfg = preview_config(tmp_path)
+        cfg.sources.append(SourceConfig(url="https://t.me/inaccessible"))
+        client = PreviewClient()
+        patch_preview_io(monkeypatch, cfg, [], client=client)
+
+        # Real startup_validation, with every source dropped as inaccessible
+        monkeypatch.setattr(main_module, "startup_validation", REAL_STARTUP)
+
+        async def no_sources(config, client):
+            return []
+
+        async def get_me():
+            from types import SimpleNamespace
+            return SimpleNamespace(first_name="Test", last_name=None)
+
+        async def get_dialogs():
+            return
+            yield
+
+        client.get_me = get_me
+        client.get_dialogs = get_dialogs
+        monkeypatch.setattr(main_module, "parse_sources", no_sources)
+        monkeypatch.setattr(main_module, "validate_source_access", no_sources)
+
+        code = await run_preview(json_output=True)
+
+        report = json.loads(capsys.readouterr().out)
+        assert code == 1
+        assert report["ok"] is False
+        assert (report["summary"]["sources_checked"], report["summary"]["sources_failed"]) == (2, 2)
+
+    @pytest.mark.asyncio
+    async def test_a_config_error_at_startup_is_not_counted_as_rejected_sources(self, tmp_path, monkeypatch, capsys):
+        cfg = preview_config(tmp_path)
+        patch_preview_io(monkeypatch, cfg, [])
+
+        async def bad_config(config, log, client):
+            raise ConfigError("Failed to parse source 1: bad value")
+
+        monkeypatch.setattr(main_module, "startup_validation", bad_config)
+
+        code = await run_preview(json_output=True)
+
+        report = json.loads(capsys.readouterr().out)
+        assert code == 1
+        assert (report["summary"]["sources_checked"], report["summary"]["sources_failed"]) == (0, 0)
 
     @pytest.mark.asyncio
     async def test_files_found_before_every_source_failed_are_kept(self, tmp_path, monkeypatch, capsys):

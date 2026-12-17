@@ -535,10 +535,12 @@ async def startup_validation(cfg, log, client):
     configured = len(cfg.sources)
     usable = len(sources_with_filters)
     if usable == 0:
-        raise ConfigError(
+        error = ConfigError(
             f"None of the {configured} configured source(s) are accessible. "
             f"Check the errors above and fix your configuration."
         )
+        error.rejected_sources = configured
+        raise error
     if usable < configured:
         log.warning(
             f"{configured - usable} of {configured} source(s) skipped as "
@@ -1055,7 +1057,13 @@ async def main(
         async with client:
             log.debug("Successfully connected to Telegram!")
             # Startup validation (BLOCKER 3 FIX: parse sources once, store result)
-            sources_with_filters = await startup_validation(cfg, log, client)
+            try:
+                sources_with_filters = await startup_validation(cfg, log, client)
+            except ConfigError as e:
+                # Every source was dropped, so startup raised before the count was stored
+                if preview is not None and hasattr(e, "rejected_sources"):
+                    preview["rejected"] = e.rejected_sources
+                raise
             if preview is not None:
                 preview["rejected"] = max(0, len(cfg.sources) - len(sources_with_filters))
 
