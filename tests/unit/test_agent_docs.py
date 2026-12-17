@@ -186,8 +186,8 @@ class TestSkill:
         """Copilot: bare compose commands touch other services, and daemon mode decides the run."""
         text = SKILL.read_text(encoding="utf-8")
         step = text[text.index("7. After an explicit yes") :].split("\n\n")[0]
-        assert "docker compose up -d" not in step.replace("docker compose up -d --force-recreate <service>", "")
-        assert "--force-recreate <service>" in step
+        assert "docker compose up -d" not in step.replace("docker compose up -d --force-recreate -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO <service>", "")
+        assert "--force-recreate" in step
         assert "TDL_DAEMON_ENABLED=false" in step
 
     def test_preview_limits_are_disclosed(self):
@@ -244,7 +244,24 @@ class TestSkill:
 
     def test_native_setups_get_the_same_commands(self):
         assert "python3 -m src.main --preview --json" in self.steps()[5].split("Without Docker")[1]
-        assert "TDL_DAEMON_ENABLED=false python3 -m src.main" in self.steps()[7]
+        assert "TDL_DAEMON_ENABLED=false TDL_VERBOSITY=normal TDL_DAEMON_LOG_LEVEL=INFO python3 -m src.main" in self.steps()[7]
+
+    def test_native_install_is_stopped_through_its_supervisor_first(self):
+        """A native daemon shares the session and state, like a Docker one."""
+        step = self.steps()[7]
+        assert "supervisor" in step
+        assert "exited" in step
+
+    def test_real_run_commands_keep_the_safe_logging_overrides(self):
+        step = self.steps()[7]
+        assert "-e TDL_VERBOSITY=normal" in step
+        assert "-e TDL_DAEMON_LOG_LEVEL=INFO" in step
+        assert "TDL_VERBOSITY=normal TDL_DAEMON_LOG_LEVEL=INFO" in step
+        assert "unredacted debug logs" in step
+
+    def test_recipes_preview_example_uses_the_safe_logging_overrides(self):
+        text = RECIPES.read_text(encoding="utf-8")
+        assert "docker compose run --rm -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO telegram-downloader python3 -m src.main --preview --json" in text
 
     def test_points_at_the_schema_and_recipes(self):
         text = SKILL.read_text(encoding="utf-8")

@@ -27,7 +27,7 @@ Both commands read only. They download nothing, leave your files, session and st
 
 ```bash
 docker compose run --rm telegram-downloader python3 -m src.main --validate
-docker compose run --rm telegram-downloader python3 -m src.main --preview --json
+docker compose run --rm -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO telegram-downloader python3 -m src.main --preview --json
 ```
 
 See [Validate the config](configuration.md#validate-the-config) and [Preview report](configuration.md#preview-report).
