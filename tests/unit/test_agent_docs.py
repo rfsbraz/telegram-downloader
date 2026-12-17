@@ -286,6 +286,13 @@ class TestSkill:
         assert "TDL_DRY_RUN=false TDL_VERBOSITY=normal" in step
         assert step.count("TDL_DRY_RUN=false") >= 4  # compose env, single run, two native runs
 
+    def test_first_login_commands_turn_an_existing_dry_run_off(self):
+        """Dry-run refuses to start without a session file, so the first login disables it."""
+        step = self.steps()[4]
+        assert "docker compose run --rm -e TDL_DRY_RUN=false <service>" in step
+        assert "TDL_DRY_RUN=false python3 -m src.main" in step
+        assert "docker compose run --rm <service>`" not in step
+
     def test_readme_real_run_examples_turn_an_existing_dry_run_off(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         assert "-e TDL_DRY_RUN=false" in readme
