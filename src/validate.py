@@ -16,6 +16,7 @@ from pathlib import Path
 from src.client import create_client, diskspace
 from src.client.errors import AUTH_ERRORS
 from src.config import ConfigError, load_config
+from src.config.loader import boolean_env_errors
 from src.config.source_parser import (
     build_filters,
     parse_sources,
@@ -201,6 +202,8 @@ async def validate(config_path: str = "/app/config.yaml") -> dict:
     except Exception as e:
         report.error("config", None, f"Cannot load the config: {e}")
         return report.as_dict()
+    for err in boolean_env_errors():
+        report.error("config", err["path"], err["message"])
     _check_config_sources(cfg, report)
     report.done("config")
     if report.errors:

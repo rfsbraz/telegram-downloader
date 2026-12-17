@@ -19,6 +19,7 @@ Environment variable format:
 - TDL_METRICS_ENABLED=true
 - TDL_METRICS_PORT=9184
 """
+import logging
 import os
 import re
 from pathlib import Path
@@ -235,6 +236,29 @@ def _set_nested(data: dict, keys: list[str], value: Any) -> None:
         data[final_key] = value
 
 
+def boolean_env_errors() -> list[dict]:
+    """Field-path errors for TDL_ boolean variables that are not a clear true or false.
+
+    Startup only warns about most of them, but --validate reports every one.
+    """
+    errors = []
+    for key, value in os.environ.items():
+        if not key.startswith("TDL_"):
+            continue
+        try:
+            _parse_value(key[len("TDL_"):].lower(), value)
+        except ConfigError as e:
+            if "boolean" in str(e):
+                errors.append({
+                    "path": _env_field_path(key[len("TDL_"):].lower()),
+                    "message": "Value must be a boolean",
+                })
+    return errors
+
+
+STRICT_BOOL_KEYS = {"dry_run", "test_mode"}
+
+
 def _load_from_env() -> dict | None:
     """
     Load configuration from TDL_ prefixed environment variables.
@@ -258,6 +282,14 @@ def _load_from_env() -> dict | None:
         try:
             parsed_value = _parse_value(key_path, value)
         except ConfigError as e:
+            # Startup keeps going on a misspelt boolean, except for the two that
+            # decide whether anything is downloaded or which servers are used.
+            if "boolean" in str(e) and key_path not in STRICT_BOOL_KEYS:
+                logging.getLogger(__name__).warning(
+                    f"Ignoring invalid boolean value for {key}: {value}. "
+                    "Using the default instead."
+                )
+                continue
             raise ConfigError(
                 str(e),
                 [{
@@ -318,7 +350,7 @@ def _load_from_env() -> dict | None:
         data["sources"] = [s for s in data["sources"] if s]
         dropped = original_count - len(data["sources"])
         if dropped:
-            import logging
+            pass
             logging.getLogger(__name__).warning(
                 f"Ignoring {dropped} gap(s) in TDL_SOURCES_N_* numbering; "
                 f"{len(data['sources'])} source(s) configured"
