@@ -68,10 +68,10 @@ services:
     tty: true
 EOF
 
-docker compose run --rm -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO telegram-downloader
+docker compose run --rm -e TDL_DRY_RUN=false -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO telegram-downloader
 ```
 
-On first run, you'll be prompted for the Telegram verification code sent to your phone. After authentication, restart with `docker compose up -d` for daemon mode. If an agent will read the logs, first set `TDL_VERBOSITY=normal` and `TDL_DAEMON_LOG_LEVEL=INFO` in the service's Compose environment, because `docker compose up` has no `-e` option.
+On first run, you'll be prompted for the Telegram verification code sent to your phone. After authentication, restart with `docker compose up -d` for daemon mode. If an agent will read the logs, first set `TDL_VERBOSITY=normal`, `TDL_DAEMON_LOG_LEVEL=INFO` and `TDL_DRY_RUN=false` in the service's Compose environment, because `docker compose up` has no `-e` option.
 
 Installing on Unraid? See [Install on Unraid](#install-on-unraid) for the template and the first-run login steps.
 

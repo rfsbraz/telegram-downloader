@@ -247,7 +247,7 @@ class TestSkill:
 
     def test_native_setups_get_the_same_commands(self):
         assert "python3 -m src.main --preview --json" in self.steps()[5].split("Without Docker")[1]
-        assert "TDL_DAEMON_ENABLED=false TDL_VERBOSITY=normal TDL_DAEMON_LOG_LEVEL=INFO python3 -m src.main" in self.steps()[7]
+        assert "TDL_DAEMON_ENABLED=false TDL_DRY_RUN=false TDL_VERBOSITY=normal TDL_DAEMON_LOG_LEVEL=INFO python3 -m src.main" in self.steps()[7]
 
     def test_daemon_start_puts_logging_overrides_in_the_compose_environment(self):
         step = self.steps()[7]
@@ -277,6 +277,19 @@ class TestSkill:
         assert "-e TDL_DAEMON_LOG_LEVEL=INFO" in step
         assert "TDL_VERBOSITY=normal TDL_DAEMON_LOG_LEVEL=INFO" in step
         assert "unredacted debug logs" in step
+
+    def test_real_run_commands_turn_an_existing_dry_run_off(self):
+        """An existing TDL_DRY_RUN=true would otherwise make the approved run download nothing."""
+        step = self.steps()[7]
+        assert "-e TDL_DAEMON_ENABLED=false -e TDL_DRY_RUN=false" in step
+        assert "TDL_DAEMON_ENABLED=false TDL_DRY_RUN=false" in step
+        assert "TDL_DRY_RUN=false TDL_VERBOSITY=normal" in step
+        assert step.count("TDL_DRY_RUN=false") >= 4  # compose env, single run, two native runs
+
+    def test_readme_real_run_examples_turn_an_existing_dry_run_off(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        assert "-e TDL_DRY_RUN=false" in readme
+        assert "TDL_DRY_RUN=false" in readme.split("If an agent will read the logs")[1][:400]
 
     def test_recipes_preview_example_uses_the_safe_logging_overrides(self):
         text = RECIPES.read_text(encoding="utf-8")
