@@ -542,6 +542,67 @@ class TestEnvironmentErrorPaths:
         assert "abc" not in report["errors"][0]["message"]
 
 
+BOOL_ENV_PATHS = [
+    ("TDL_DRY_RUN", "dry_run"),
+    ("TDL_TEST_MODE", "test_mode"),
+    ("TDL_TRACK_DOWNLOADS", "track_downloads"),
+    ("TDL_DAEMON_ENABLED", "daemon.enabled"),
+    ("TDL_NOTIFICATIONS_ENABLED", "notifications.enabled"),
+    ("TDL_METRICS_ENABLED", "metrics.enabled"),
+    ("TDL_GLOBAL_FILTERS_ALLOW_ARCHIVES", "global_filters.allow_archives"),
+    ("TDL_GLOBAL_FILTERS_INCLUDE_PHOTOS", "global_filters.include_photos"),
+    ("TDL_SOURCES_0_FILTERS_ALLOW_ARCHIVES", "sources[0].filters.allow_archives"),
+    ("TDL_SOURCES_0_FILTERS_INCLUDE_PHOTOS", "sources[0].filters.include_photos"),
+]
+
+
+class TestStrictBooleanEnvironmentValues:
+    """A misspelt boolean such as TDL_DRY_RUN=ture must not be read as false."""
+
+    @pytest.mark.parametrize("variable,path", BOOL_ENV_PATHS)
+    @pytest.mark.parametrize("json_output", [False, True])
+    @pytest.mark.asyncio
+    async def test_validate_reports_a_misspelt_boolean_by_field_path(
+        self, variable, path, json_output, monkeypatch, tmp_path, capsys
+    ):
+        monkeypatch.setenv("TDL_API_ID", "1")
+        monkeypatch.setenv("TDL_API_HASH", "x")
+        monkeypatch.setenv(variable, "ture")
+
+        code = await run_validate(str(tmp_path / "missing.yaml"), json_output=json_output)
+
+        out = capsys.readouterr().out
+        assert code == 1
+        if json_output:
+            report = json.loads(out)
+            assert report["ok"] is False
+            assert [e["path"] for e in report["errors"]] == [path]
+            assert "boolean" in report["errors"][0]["message"]
+        else:
+            assert path in out
+
+    @pytest.mark.parametrize("variable,path", BOOL_ENV_PATHS)
+    def test_startup_rejects_a_misspelt_boolean(self, variable, path, monkeypatch, tmp_path):
+        monkeypatch.setenv("TDL_API_ID", "1")
+        monkeypatch.setenv("TDL_API_HASH", "x")
+        monkeypatch.setenv(variable, "ture")
+
+        with pytest.raises(ConfigError, match="boolean"):
+            load_config(str(tmp_path / "missing.yaml"))
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [("true", True), ("TRUE", True), ("1", True), ("yes", True), ("on", True),
+         ("false", False), ("False", False), ("0", False), ("no", False), ("off", False)],
+    )
+    def test_documented_spellings_still_work(self, value, expected, monkeypatch, tmp_path):
+        monkeypatch.setenv("TDL_API_ID", "1")
+        monkeypatch.setenv("TDL_API_HASH", "x")
+        monkeypatch.setenv("TDL_DRY_RUN", value)
+
+        assert load_config(str(tmp_path / "missing.yaml")).dry_run is expected
+
+
 class TestOutputAndExitCode:
     @pytest.mark.asyncio
     async def test_json_output_and_exit_code_on_failure(self, tmp_path, capsys):
