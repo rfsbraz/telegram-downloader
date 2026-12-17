@@ -753,6 +753,61 @@ class TestEmptyAndUnrelatedBooleanEnvironmentValues:
         ]
 
 
+class TestLegacyAllowArchivesEnvironmentValue:
+    """Legacy TDL_ALLOW_ARCHIVES is a boolean like the other fallback booleans."""
+
+    @pytest.mark.parametrize("value", ["", "ture", " true "])
+    def test_startup_does_not_fail_on_an_empty_or_invalid_value(
+        self, value, monkeypatch, tmp_path, caplog
+    ):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv("TDL_ALLOW_ARCHIVES", value)
+
+        with caplog.at_level(logging.WARNING):
+            cfg = load_config(str(tmp_path / "missing.yaml"))
+
+        assert cfg.allow_archives is False
+        if value != "":
+            assert "TDL_ALLOW_ARCHIVES" in caplog.text
+
+    @pytest.mark.parametrize("value", ["ture", " true "])
+    @pytest.mark.parametrize("json_output", [False, True])
+    @pytest.mark.asyncio
+    async def test_validate_rejects_an_invalid_value_by_field_path(
+        self, value, json_output, monkeypatch, tmp_path, capsys
+    ):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv("TDL_ALLOW_ARCHIVES", value)
+
+        code = await run_validate(str(tmp_path / "missing.yaml"), json_output=json_output)
+
+        out = capsys.readouterr().out
+        assert code == 1
+        if json_output:
+            report = json.loads(out)
+            assert ("allow_archives", "Value must be a boolean") in [
+                (e["path"], e["message"]) for e in report["errors"]
+            ]
+        else:
+            assert "allow_archives" in out and "Value must be a boolean" in out
+
+    @pytest.mark.asyncio
+    async def test_validate_accepts_an_empty_value_like_main(self, monkeypatch, tmp_path):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv("TDL_ALLOW_ARCHIVES", "")
+
+        report = await validate(str(tmp_path / "missing.yaml"))
+
+        assert not [e for e in report["errors"] if e["message"] == "Value must be a boolean"]
+
+    @pytest.mark.parametrize("value,expected", [("true", True), ("false", False), ("yes", True)])
+    def test_valid_values_still_work(self, value, expected, monkeypatch, tmp_path):
+        set_base_env(monkeypatch)
+        monkeypatch.setenv("TDL_ALLOW_ARCHIVES", value)
+
+        assert load_config(str(tmp_path / "missing.yaml")).allow_archives is expected
+
+
 class TestOutputAndExitCode:
     @pytest.mark.asyncio
     async def test_json_output_and_exit_code_on_failure(self, tmp_path, capsys):

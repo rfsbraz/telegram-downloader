@@ -101,6 +101,7 @@ BOOL_KEYS = {
     "metrics_enabled",
     "global_filters_allow_archives",
     "global_filters_include_photos",
+    "allow_archives",
 }
 BOOL_SOURCE_SUFFIXES = ("_filters_allow_archives", "_filters_include_photos")
 
