@@ -34,7 +34,7 @@ def regex_error(pattern: str) -> str | None:
         return None
     try:
         re.compile(pattern)
-    except re.error as e:
+    except (re.error, OverflowError, RecursionError) as e:
         return (
             f"'{pattern}' is treated as a regex because it {reason}, but it does not "
             f"compile: {e}. Write a valid regex and escape literal characters with a backslash."

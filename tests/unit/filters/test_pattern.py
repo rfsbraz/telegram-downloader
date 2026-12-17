@@ -75,3 +75,15 @@ class TestRegexError:
     @pytest.mark.parametrize("pattern", ["*.pdf", "*book*", "^[A-Z].*\\.pdf$", "(?i)book", ".*\\(1\\).*"])
     def test_none_for_wildcards_and_valid_regexes(self, pattern):
         assert regex_error(pattern) is None
+
+    @pytest.mark.parametrize(
+        "pattern",
+        ["a{4294967296}", "(" * 600 + "a" + ")" * 600],
+        ids=["repeat-too-large", "deeply-nested-groups"],
+    )
+    def test_compile_failures_other_than_re_error_are_reported(self, pattern):
+        """OverflowError and RecursionError from re.compile must not escape as a traceback."""
+        message = regex_error(pattern)
+
+        assert message is not None
+        assert "does not compile" in message

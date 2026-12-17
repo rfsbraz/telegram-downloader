@@ -367,6 +367,29 @@ class TestMoreFailureModes:
         assert "[" in report["errors"][0]["message"]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "pattern",
+        ["a{4294967296}", "(" * 600 + "a" + ")" * 600],
+        ids=["repeat-too-large", "deeply-nested-groups"],
+    )
+    async def test_regex_that_cannot_be_compiled_is_a_field_path_error(
+        self, tmp_path, monkeypatch, capsys, pattern
+    ):
+        make_session(tmp_path)
+        fake_telegram(monkeypatch)
+        config = write_config(tmp_path)
+        with open(config, "a") as f:
+            f.write(f"global_filters:\n  include_patterns: ['{pattern}']\n")
+
+        code = await run_validate(config, json_output=True)
+
+        report = json.loads(capsys.readouterr().out)
+        assert code == 1
+        assert [(e["check"], e["path"]) for e in report["errors"]] == [
+            ("config", "global_filters.include_patterns[0]")
+        ]
+
+    @pytest.mark.asyncio
     async def test_bad_wildcard_explains_why_it_was_a_regex(self, tmp_path, monkeypatch):
         make_session(tmp_path)
         fake_telegram(monkeypatch)
