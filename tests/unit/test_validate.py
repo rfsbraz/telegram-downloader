@@ -234,6 +234,43 @@ class TestConfigErrors:
 
         assert "supersecretvalue" not in json.dumps(report)
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "content",
+        [
+            'api_id: 1\napi_hash: "supersecretvalue\n',
+            "api_id: 1\napi_hash: 'supersecretvalue\n",
+            "api_hash: !!supersecretvalue x\n",
+            "api_hash: *supersecretvalue\n",
+        ],
+        ids=["unterminated-double-quote", "unterminated-single-quote", "unknown-tag", "undefined-alias"],
+    )
+    async def test_malformed_yaml_never_echoes_the_api_hash(self, tmp_path, capsys, content):
+        path = tmp_path / "config.yaml"
+        path.write_text(content)
+
+        report = await validate(str(path))
+        text_code = await run_validate(str(path))
+        text = capsys.readouterr()
+        json_code = await run_validate(str(path), json_output=True)
+        as_json = capsys.readouterr()
+
+        assert report["ok"] is False
+        assert text_code == 1 and json_code == 1
+        for output in (json.dumps(report), text.out + text.err, as_json.out + as_json.err):
+            assert "supersecretvalue" not in output
+        assert "Invalid YAML syntax" in json.dumps(report)
+
+    def test_malformed_yaml_is_sanitized_for_normal_startup_too(self, tmp_path):
+        path = tmp_path / "config.yaml"
+        path.write_text("api_hash: !!supersecretvalue x\n")
+
+        with pytest.raises(ConfigError) as info:
+            load_config(str(path))
+
+        assert "supersecretvalue" not in str(info.value)
+        assert str(info.value) == "Invalid YAML syntax at line 1, column 11"
+
 
 class TestTelegramAndStorage:
     @pytest.mark.asyncio

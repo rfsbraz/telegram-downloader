@@ -334,6 +334,19 @@ def _substitute_env_vars(data: Any) -> Any:
     return data
 
 
+def _yaml_syntax_message(error: yaml.YAMLError) -> str:
+    """Describe a YAML syntax error by line and column only.
+
+    PyYAML's own message can quote the source: tag and alias errors repeat the
+    name, and the marks can carry a snippet of the line. A mistyped api_hash
+    line would then end up in the output, so none of that text is used.
+    """
+    mark = getattr(error, "problem_mark", None) or getattr(error, "context_mark", None)
+    if mark is None:
+        return "Invalid YAML syntax"
+    return f"Invalid YAML syntax at line {mark.line + 1}, column {mark.column + 1}"
+
+
 def _load_from_yaml(path: str) -> dict:
     """Load configuration from YAML file."""
     config_path = Path(path)
@@ -393,7 +406,7 @@ def load_config(path: str = "/app/config.yaml") -> Config:
         try:
             file_data = _load_from_yaml(path)
         except yaml.YAMLError as e:
-            raise ConfigError(f"Invalid YAML syntax: {e}")
+            raise ConfigError(_yaml_syntax_message(e))
         except ConfigError as e:
             if env_data is None or "empty" not in str(e):
                 raise
