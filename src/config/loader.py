@@ -38,9 +38,10 @@ class ConfigError(Exception):
     when the cause is known. It is empty otherwise.
     """
 
-    def __init__(self, message: str = "", errors: list[dict] | None = None):
+    def __init__(self, message: str = "", errors: list[dict] | None = None, kind: str | None = None):
         super().__init__(message)
         self.errors = errors or []
+        self.kind = kind
 
 
 def _field_path(loc: tuple) -> str:
@@ -87,6 +88,29 @@ LIST_FIELDS = {
 # Spellings accepted for boolean environment variables, compared case-insensitively
 BOOL_TRUE = ("true", "1", "yes", "on")
 BOOL_FALSE = ("false", "0", "no", "off")
+
+# Boolean environment variables, by exact key or by suffix after sources_N_.
+# Matching a bare suffix such as "enabled" would also catch unrelated
+# variables like TDL_CUSTOM_ENABLED.
+BOOL_KEYS = {
+    "dry_run",
+    "test_mode",
+    "track_downloads",
+    "daemon_enabled",
+    "notifications_enabled",
+    "metrics_enabled",
+    "global_filters_allow_archives",
+    "global_filters_include_photos",
+}
+BOOL_SOURCE_SUFFIXES = ("_filters_allow_archives", "_filters_include_photos")
+
+
+def is_bool_key(key: str) -> bool:
+    if key in BOOL_KEYS:
+        return True
+    match = re.match(r"sources_\d+(_filters_.+)$", key)
+    return bool(match) and match.group(1) in BOOL_SOURCE_SUFFIXES
+
 
 BOOL_FIELDS = {
     "enabled",
@@ -184,20 +208,21 @@ def _parse_value(key: str, value: str) -> Any:
     # Check if it's a boolean field. Match the whole field name at the end of
     # the key, since fields like include_photos and allow_archives contain
     # underscores. The last token alone ("photos", "archives") is not enough.
-    if any(key == f or key.endswith("_" + f) for f in BOOL_FIELDS):
+    if is_bool_key(key):
         lowered = value.lower()
         if lowered in BOOL_TRUE:
             return True
-        if lowered in BOOL_FALSE:
+        # An empty value was read as false before, so keep that
+        if lowered in BOOL_FALSE or lowered == "":
             return False
-        raise ConfigError(f"Invalid boolean value for {key}: {value}")
+        raise ConfigError(f"Invalid boolean value for {key}: {value}", kind="boolean")
 
     # Check if it's an integer field (full match or suffix match)
     if key in INT_FIELDS or any(key.endswith(suffix) for suffix in INT_SUFFIXES):
         try:
             return int(value)
         except ValueError:
-            raise ConfigError(f"Invalid integer value for {key}: {value}")
+            raise ConfigError(f"Invalid integer value for {key}: {value}", kind="integer")
 
     return value
 
@@ -248,7 +273,7 @@ def boolean_env_errors() -> list[dict]:
         try:
             _parse_value(key[len("TDL_"):].lower(), value)
         except ConfigError as e:
-            if "boolean" in str(e):
+            if e.kind == "boolean":
                 errors.append({
                     "path": _env_field_path(key[len("TDL_"):].lower()),
                     "message": "Value must be a boolean",
@@ -284,7 +309,7 @@ def _load_from_env() -> dict | None:
         except ConfigError as e:
             # Startup keeps going on a misspelt boolean, except for the two that
             # decide whether anything is downloaded or which servers are used.
-            if "boolean" in str(e) and key_path not in STRICT_BOOL_KEYS:
+            if e.kind == "boolean" and key_path not in STRICT_BOOL_KEYS:
                 logging.getLogger(__name__).warning(
                     f"Ignoring invalid boolean value for {key}: {value}. "
                     "Using the default instead."
@@ -294,7 +319,7 @@ def _load_from_env() -> dict | None:
                 str(e),
                 [{
                     "path": _env_field_path(key_path),
-                    "message": "Value must be an integer" if "integer" in str(e) else "Value must be a boolean",
+                    "message": "Value must be an integer" if e.kind == "integer" else "Value must be a boolean",
                 }],
             ) from None
 
