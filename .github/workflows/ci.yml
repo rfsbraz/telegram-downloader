@@ -41,6 +41,49 @@ jobs:
             PR title must start with lowercase letter after the type prefix.
             Example: "feat: add user authentication" or "fix(api): handle timeout"
 
+  lint:
+    if: ${{ !startsWith(github.head_ref || '', 'release-please--') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: '.python-version'
+          cache: 'pip'
+
+      - name: Install ruff
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff
+
+      - name: Run ruff
+        run: ruff check src tests healthcheck.py
+
+  typecheck:
+    if: ${{ !startsWith(github.head_ref || '', 'release-please--') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: '.python-version'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install mypy types-PyYAML types-requests
+
+      - name: Run mypy
+        run: mypy src healthcheck.py
+
   test:
     if: ${{ !startsWith(github.head_ref || '', 'release-please--') }}
     runs-on: ubuntu-latest

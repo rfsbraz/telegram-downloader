@@ -1,7 +1,6 @@
 """Discord webhook notifier with embeds."""
 import logging
 from datetime import datetime
-from typing import Optional
 
 import requests
 

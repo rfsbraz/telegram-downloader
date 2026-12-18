@@ -67,9 +67,6 @@ class TestModuleImports:
             Config,
             SourceConfig,
             GlobalFilters,
-            DaemonConfig,
-            NotificationConfig,
-            RetryConfig,
         )
 
         # Basic sanity check

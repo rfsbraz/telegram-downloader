@@ -7,7 +7,6 @@ Uses WAL mode for concurrent access alongside CursorStore/DownloadHistory.
 
 import sqlite3
 import time
-from pathlib import Path
 from typing import Optional
 
 from .cursor import StateError, open_sqlite
@@ -61,10 +60,11 @@ class PendingDownloads:
                 raise StateError(f"Failed to migrate pending_downloads schema: {e}")
         self._connection.commit()
 
-    def _check_connection(self) -> None:
-        """Raise StateError if connection is closed."""
-        if not self._connection:
+    def _check_connection(self) -> sqlite3.Connection:
+        """Return the open connection, or raise if it was closed."""
+        if self._connection is None:
             raise StateError("Database connection is closed")
+        return self._connection
 
     def add_batch(self, cursor_key: str, message_ids: list[int]) -> None:
         """Add message IDs to the pending queue (idempotent).
@@ -78,7 +78,7 @@ class PendingDownloads:
         Raises:
             StateError: If database operation fails
         """
-        self._check_connection()
+        conn = self._check_connection()
         if not message_ids:
             return
 
@@ -87,21 +87,21 @@ class PendingDownloads:
 
         for attempt in range(max_retries):
             try:
-                self._connection.execute("BEGIN")
-                self._connection.executemany(
+                conn.execute("BEGIN")
+                conn.executemany(
                     "INSERT OR IGNORE INTO pending_downloads (cursor_key, message_id) VALUES (?, ?)",
                     [(cursor_key, mid) for mid in message_ids],
                 )
-                self._connection.commit()
+                conn.commit()
                 return
             except sqlite3.OperationalError as e:
-                self._connection.rollback()
+                conn.rollback()
                 if "database is locked" in str(e).lower() and attempt < max_retries - 1:
                     time.sleep(delays[attempt])
                     continue
                 raise StateError(f"Database operation failed: {e}")
             except Exception as e:
-                self._connection.rollback()
+                conn.rollback()
                 raise StateError(f"Unexpected error during add_batch: {e}")
 
         raise StateError(f"Failed to add batch after {max_retries} retries (database locked)")
@@ -124,16 +124,16 @@ class PendingDownloads:
         Raises:
             StateError: If database operation fails
         """
-        self._check_connection()
+        conn = self._check_connection()
         if max_attempts is not None:
-            cursor = self._connection.execute(
+            cursor = conn.execute(
                 "SELECT message_id FROM pending_downloads "
                 "WHERE cursor_key = ? AND attempts < ? "
                 "ORDER BY message_id ASC LIMIT ?",
                 (cursor_key, max_attempts, limit),
             )
         else:
-            cursor = self._connection.execute(
+            cursor = conn.execute(
                 "SELECT message_id FROM pending_downloads "
                 "WHERE cursor_key = ? ORDER BY message_id ASC LIMIT ?",
                 (cursor_key, limit),
@@ -150,7 +150,7 @@ class PendingDownloads:
         Raises:
             StateError: If database operation fails
         """
-        self._check_connection()
+        conn = self._check_connection()
         if not message_ids:
             return
 
@@ -159,23 +159,23 @@ class PendingDownloads:
 
         for attempt in range(max_retries):
             try:
-                self._connection.execute("BEGIN")
+                conn.execute("BEGIN")
                 placeholders = ",".join("?" * len(message_ids))
-                self._connection.execute(
+                conn.execute(
                     f"UPDATE pending_downloads SET attempts = attempts + 1 "
                     f"WHERE cursor_key = ? AND message_id IN ({placeholders})",
                     [cursor_key] + list(message_ids),
                 )
-                self._connection.commit()
+                conn.commit()
                 return
             except sqlite3.OperationalError as e:
-                self._connection.rollback()
+                conn.rollback()
                 if "database is locked" in str(e).lower() and attempt < max_retries - 1:
                     time.sleep(delays[attempt])
                     continue
                 raise StateError(f"Database operation failed: {e}")
             except Exception as e:
-                self._connection.rollback()
+                conn.rollback()
                 raise StateError(f"Unexpected error during increment_attempts: {e}")
 
         raise StateError(f"Failed to increment attempts after {max_retries} retries (database locked)")
@@ -190,8 +190,8 @@ class PendingDownloads:
         Returns:
             Number of entries with attempts >= max_attempts
         """
-        self._check_connection()
-        cursor = self._connection.execute(
+        conn = self._check_connection()
+        cursor = conn.execute(
             "SELECT COUNT(*) FROM pending_downloads "
             "WHERE cursor_key = ? AND attempts >= ?",
             (cursor_key, max_attempts),
@@ -208,7 +208,7 @@ class PendingDownloads:
         Raises:
             StateError: If database operation fails
         """
-        self._check_connection()
+        conn = self._check_connection()
         if not message_ids:
             return
 
@@ -217,22 +217,22 @@ class PendingDownloads:
 
         for attempt in range(max_retries):
             try:
-                self._connection.execute("BEGIN")
+                conn.execute("BEGIN")
                 placeholders = ",".join("?" * len(message_ids))
-                self._connection.execute(
+                conn.execute(
                     f"DELETE FROM pending_downloads WHERE cursor_key = ? AND message_id IN ({placeholders})",
                     [cursor_key] + list(message_ids),
                 )
-                self._connection.commit()
+                conn.commit()
                 return
             except sqlite3.OperationalError as e:
-                self._connection.rollback()
+                conn.rollback()
                 if "database is locked" in str(e).lower() and attempt < max_retries - 1:
                     time.sleep(delays[attempt])
                     continue
                 raise StateError(f"Database operation failed: {e}")
             except Exception as e:
-                self._connection.rollback()
+                conn.rollback()
                 raise StateError(f"Unexpected error during remove_batch: {e}")
 
         raise StateError(f"Failed to remove batch after {max_retries} retries (database locked)")
@@ -248,15 +248,15 @@ class PendingDownloads:
         Returns:
             Number of pending messages
         """
-        self._check_connection()
+        conn = self._check_connection()
         if max_attempts is not None:
-            cursor = self._connection.execute(
+            cursor = conn.execute(
                 "SELECT COUNT(*) FROM pending_downloads "
                 "WHERE cursor_key = ? AND attempts < ?",
                 (cursor_key, max_attempts),
             )
         else:
-            cursor = self._connection.execute(
+            cursor = conn.execute(
                 "SELECT COUNT(*) FROM pending_downloads WHERE cursor_key = ?",
                 (cursor_key,),
             )
@@ -271,8 +271,8 @@ class PendingDownloads:
         Returns:
             True if there are pending downloads
         """
-        self._check_connection()
-        cursor = self._connection.execute(
+        conn = self._check_connection()
+        cursor = conn.execute(
             "SELECT 1 FROM pending_downloads WHERE cursor_key = ? LIMIT 1",
             (cursor_key,),
         )
@@ -290,8 +290,8 @@ class PendingDownloads:
         Returns:
             Highest message ID, or 0 if no pending entries
         """
-        self._check_connection()
-        cursor = self._connection.execute(
+        conn = self._check_connection()
+        cursor = conn.execute(
             "SELECT MAX(message_id) FROM pending_downloads WHERE cursor_key = ?",
             (cursor_key,),
         )

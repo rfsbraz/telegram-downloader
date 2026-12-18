@@ -156,36 +156,37 @@ def _parse_value(key: str, value: str) -> Any:
 
 def _set_nested(data: dict, keys: list[str], value: Any) -> None:
     """Set a value in a nested dictionary structure, handling arrays."""
+    current: Any = data
     for i, key in enumerate(keys[:-1]):
         # Check if next key is numeric (array index)
         if keys[i + 1].isdigit():
-            if key not in data:
-                data[key] = []
-            data = data[key]
+            if key not in current:
+                current[key] = []
+            current = current[key]
             # Ensure list is long enough
             idx = int(keys[i + 1])
-            while len(data) <= idx:
-                data.append({})
+            while len(current) <= idx:
+                current.append({})
             # Skip to array element
             continue
 
         # Current key is numeric (we're indexing into array)
         if key.isdigit():
-            data = data[int(key)]
+            current = current[int(key)]
             continue
 
         # Regular nested dict
-        if key not in data:
-            data[key] = {}
-        data = data[key]
+        if key not in current:
+            current[key] = {}
+        current = current[key]
 
     # Set the final value
     final_key = keys[-1]
     if final_key.isdigit():
         # Setting array element directly (shouldn't happen often)
-        data[int(final_key)] = value
+        current[int(final_key)] = value
     else:
-        data[final_key] = value
+        current[final_key] = value
 
 
 def _load_from_env() -> dict | None:
@@ -387,6 +388,6 @@ def load_config(path: str = "/app/config.yaml") -> Config:
                     field_errors.append(line.strip())
 
             if field_errors:
-                raise ConfigError(f"Configuration validation failed:\n" + "\n".join(field_errors))
+                raise ConfigError("Configuration validation failed:\n" + "\n".join(field_errors))
 
         raise ConfigError(f"Configuration validation failed: {error_msg}")

@@ -120,7 +120,7 @@ class DaemonService:
             await self.notification_manager.notify(
                 level="info",
                 title="Daemon Started",
-                message=f"Telegram Downloader daemon started successfully",
+                message="Telegram Downloader daemon started successfully",
                 details={
                     "check_interval": f"{self.check_interval}s",
                     "health_file": str(self.health.health_file)

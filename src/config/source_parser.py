@@ -6,7 +6,6 @@ handling global filter defaults and per-source overrides.
 """
 
 import logging
-from typing import Optional
 
 from pyrogram import Client
 
@@ -14,6 +13,7 @@ from src.config.loader import ConfigError
 from src.config.schema import Config, GlobalFilters, SourceConfig
 from src.config.url_parser import parse_telegram_url
 from src.filters import (
+    BaseFilter,
     CompositeFilter,
     DateFilter,
     ExtensionFilter,
@@ -117,7 +117,7 @@ def build_filters(filter_config: GlobalFilters) -> CompositeFilter:
     Raises:
         ValueError: If filter configuration is invalid
     """
-    filters = []
+    filters: list[BaseFilter] = []
 
     # Extension filter (always added, default behavior)
     if filter_config.extensions:
