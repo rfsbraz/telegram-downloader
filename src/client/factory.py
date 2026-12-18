@@ -95,8 +95,8 @@ def create_client(config: Config) -> Client:
 
     # Create and return unauthenticated client
     # Caller must use `async with client:` to authenticate and start
-    client = Client(**client_kwargs)
+    client = Client(**client_kwargs)  # type: ignore[arg-type]
     # Keep the temp copy alive for the client lifetime; discard on close.
     if dry_run_tmpdir is not None:
-        client._dry_run_session_tmpdir = dry_run_tmpdir
+        setattr(client, "_dry_run_session_tmpdir", dry_run_tmpdir)
     return client

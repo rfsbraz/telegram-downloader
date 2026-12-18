@@ -4,7 +4,6 @@ Unit tests for CursorStore (SQLite-based state management).
 Tests SQLite operations, WAL mode, context manager, YAML migration.
 """
 import pytest
-import tempfile
 from pathlib import Path
 
 from src.state.cursor import CursorStore, StateError

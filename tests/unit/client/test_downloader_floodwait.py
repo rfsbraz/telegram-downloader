@@ -1,6 +1,5 @@
 """Unit tests for FloodWait handling in download_media_with_retry (issue #83)."""
 
-import asyncio
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 

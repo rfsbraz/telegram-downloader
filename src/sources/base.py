@@ -42,7 +42,7 @@ class BaseSource(ABC):
         self.chat_id = chat_id
 
     @abstractmethod
-    async def iterate_new_media(self, last_seen_id: int) -> AsyncIterator[Message]:
+    def iterate_new_media(self, last_seen_id: int) -> AsyncIterator[Message]:
         """
         Yield messages newer than last_seen_id with media attachments.
 
@@ -66,7 +66,7 @@ class BaseSource(ABC):
             ...     # Process msg.document, msg.audio, msg.video, etc.
             ...     pass
         """
-        pass
+        raise NotImplementedError
 
     @abstractmethod
     def get_cursor_key(self) -> str:

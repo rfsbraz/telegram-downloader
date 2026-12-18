@@ -3,7 +3,6 @@ Unit tests for configuration loader.
 
 Tests environment variable parsing, YAML loading, and config validation.
 """
-import os
 import pytest
 from pathlib import Path
 
