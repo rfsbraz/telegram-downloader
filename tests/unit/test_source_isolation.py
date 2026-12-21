@@ -11,8 +11,11 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pyrogram.errors import AuthKeyUnregistered, FloodWait
 
+from src.config.schema import GlobalFilters
+from src.config.source_parser import build_filters
 from src.daemon.service import DaemonService
 from src.main import run_check
+from tests.conftest import MockDocument, MockMessage
 
 
 class FakeSource:
@@ -161,3 +164,36 @@ class TestEverySourceFailing:
         kwargs = manager.notify.await_args.kwargs
         assert kwargs["title"] == "Download Check Complete"
         assert kwargs["details"]["sources_failed"] == 1
+
+
+class MediaSource(FakeSource):
+    """Source with one document, so the filter has something to match."""
+
+    async def iterate_new_media(self, last_seen_id):
+        self.scanned = True
+        yield MockMessage(id=7, document=MockDocument(file_name="book (1).pdf"))
+
+
+class TestBadRegexInDaemonMode:
+    """A pattern that counts as a regex but does not compile fails only its source."""
+
+    async def test_bad_regex_does_not_stop_the_daemon_or_other_sources(self, tmp_path):
+        bad_filter = build_filters(GlobalFilters(exclude_patterns=["*(1)*"]))
+        bad, good = MediaSource("bad"), FakeSource("good")
+        args = list(make_args([bad, good]))
+        args[4] = [(bad, bad_filter, MagicMock()), (good, MagicMock(), MagicMock())]
+        manager = MagicMock()
+        manager.notify = AsyncMock()
+        service = DaemonService(
+            check_function=lambda: run_check(*args),
+            check_interval=300,
+            health_file=tmp_path / "health.txt",
+            notification_manager=manager,
+        )
+
+        await service.run_check()
+        await service.run_check()
+
+        assert good.scanned
+        assert (tmp_path / "health.txt").read_text().splitlines()[0] == "healthy"
+        assert manager.notify.await_args.kwargs["details"]["sources_failed"] == 1

@@ -19,19 +19,59 @@ Environment variable format:
 - TDL_METRICS_ENABLED=true
 - TDL_METRICS_PORT=9184
 """
+import logging
 import os
 import re
 from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import ValidationError
 
 from .schema import Config
 
 
 class ConfigError(Exception):
-    """User-friendly configuration error."""
-    pass
+    """User-friendly configuration error.
+
+    errors lists the failing settings as {"path": "sources[0].url", "message": ...}
+    when the cause is known. It is empty otherwise.
+    """
+
+    def __init__(self, message: str = "", errors: list[dict] | None = None, kind: str | None = None):
+        super().__init__(message)
+        self.errors = errors or []
+        self.kind = kind
+
+
+def _field_path(loc: tuple) -> str:
+    """('sources', 0, 'url') -> 'sources[0].url'."""
+    path = ""
+    for part in loc:
+        if isinstance(part, int):
+            path += f"[{part}]"
+        else:
+            path += f".{part}" if path else str(part)
+    return path
+
+
+def _env_field_path(key_path: str) -> str:
+    """Config field path for a TDL_ variable name given without the prefix, lowercased."""
+    if key_path in NESTED_MAPPINGS:
+        return ".".join(NESTED_MAPPINGS[key_path])
+    match = re.match(r"sources_(\d+)_(.+)$", key_path)
+    if match:
+        index, rest = match.groups()
+        if rest.startswith("filters_"):
+            rest = "filters." + rest[len("filters_"):]
+        return f"sources[{index}].{rest}"
+    return key_path
+
+
+def _field_errors(exc: Exception) -> list[dict]:
+    if not isinstance(exc, ValidationError):
+        return []
+    return [{"path": _field_path(e["loc"]), "message": e["msg"]} for e in exc.errors()]
 
 
 # Fields that should be parsed as comma-separated lists
@@ -45,6 +85,34 @@ LIST_FIELDS = {
 }
 
 # Fields that should be parsed as booleans
+# Spellings accepted for boolean environment variables, compared case-insensitively
+BOOL_TRUE = ("true", "1", "yes", "on")
+BOOL_FALSE = ("false", "0", "no", "off")
+
+# Boolean environment variables, by exact key or by suffix after sources_N_.
+# Matching a bare suffix such as "enabled" would also catch unrelated
+# variables like TDL_CUSTOM_ENABLED.
+BOOL_KEYS = {
+    "dry_run",
+    "test_mode",
+    "track_downloads",
+    "daemon_enabled",
+    "notifications_enabled",
+    "metrics_enabled",
+    "global_filters_allow_archives",
+    "global_filters_include_photos",
+    "allow_archives",
+}
+BOOL_SOURCE_SUFFIXES = ("_filters_allow_archives", "_filters_include_photos")
+
+
+def is_bool_key(key: str) -> bool:
+    if key in BOOL_KEYS:
+        return True
+    match = re.match(r"sources_\d+(_filters_.+)$", key)
+    return bool(match) and match.group(1) in BOOL_SOURCE_SUFFIXES
+
+
 BOOL_FIELDS = {
     "enabled",
     "allow_archives",
@@ -141,15 +209,21 @@ def _parse_value(key: str, value: str) -> Any:
     # Check if it's a boolean field. Match the whole field name at the end of
     # the key, since fields like include_photos and allow_archives contain
     # underscores. The last token alone ("photos", "archives") is not enough.
-    if any(key == f or key.endswith("_" + f) for f in BOOL_FIELDS):
-        return value.lower() in ("true", "1", "yes", "on")
+    if is_bool_key(key):
+        lowered = value.lower()
+        if lowered in BOOL_TRUE:
+            return True
+        # An empty value was read as false before, so keep that
+        if lowered in BOOL_FALSE or lowered == "":
+            return False
+        raise ConfigError(f"Invalid boolean value for {key}: {value}", kind="boolean")
 
     # Check if it's an integer field (full match or suffix match)
     if key in INT_FIELDS or any(key.endswith(suffix) for suffix in INT_SUFFIXES):
         try:
             return int(value)
         except ValueError:
-            raise ConfigError(f"Invalid integer value for {key}: {value}")
+            raise ConfigError(f"Invalid integer value for {key}: {value}", kind="integer")
 
     return value
 
@@ -188,6 +262,29 @@ def _set_nested(data: dict, keys: list[str], value: Any) -> None:
         data[final_key] = value
 
 
+def boolean_env_errors() -> list[dict]:
+    """Field-path errors for TDL_ boolean variables that are not a clear true or false.
+
+    Startup only warns about most of them, but --validate reports every one.
+    """
+    errors = []
+    for key, value in os.environ.items():
+        if not key.startswith("TDL_"):
+            continue
+        try:
+            _parse_value(key[len("TDL_"):].lower(), value)
+        except ConfigError as e:
+            if e.kind == "boolean":
+                errors.append({
+                    "path": _env_field_path(key[len("TDL_"):].lower()),
+                    "message": "Value must be a boolean",
+                })
+    return errors
+
+
+STRICT_BOOL_KEYS = {"dry_run", "test_mode"}
+
+
 def _load_from_env() -> dict | None:
     """
     Load configuration from TDL_ prefixed environment variables.
@@ -208,7 +305,24 @@ def _load_from_env() -> dict | None:
         key_path = key[len(prefix):].lower()
 
         # Parse the value based on field type
-        parsed_value = _parse_value(key_path, value)
+        try:
+            parsed_value = _parse_value(key_path, value)
+        except ConfigError as e:
+            # Startup keeps going on a misspelt boolean, except for the two that
+            # decide whether anything is downloaded or which servers are used.
+            if e.kind == "boolean" and key_path not in STRICT_BOOL_KEYS:
+                logging.getLogger(__name__).warning(
+                    f"Ignoring invalid boolean value for {key}: {value}. "
+                    "Using the default instead."
+                )
+                continue
+            raise ConfigError(
+                str(e),
+                [{
+                    "path": _env_field_path(key_path),
+                    "message": "Value must be an integer" if e.kind == "integer" else "Value must be a boolean",
+                }],
+            ) from None
 
         # Check if it's a flat top-level field
         if key_path in FLAT_FIELDS:
@@ -262,7 +376,7 @@ def _load_from_env() -> dict | None:
         data["sources"] = [s for s in data["sources"] if s]
         dropped = original_count - len(data["sources"])
         if dropped:
-            import logging
+            pass
             logging.getLogger(__name__).warning(
                 f"Ignoring {dropped} gap(s) in TDL_SOURCES_N_* numbering; "
                 f"{len(data['sources'])} source(s) configured"
@@ -290,6 +404,19 @@ def _substitute_env_vars(data: Any) -> Any:
     return data
 
 
+def _yaml_syntax_message(error: yaml.YAMLError) -> str:
+    """Describe a YAML syntax error by line and column only.
+
+    PyYAML's own message can quote the source: tag and alias errors repeat the
+    name, and the marks can carry a snippet of the line. A mistyped api_hash
+    line would then end up in the output, so none of that text is used.
+    """
+    mark = getattr(error, "problem_mark", None) or getattr(error, "context_mark", None)
+    if mark is None:
+        return "Invalid YAML syntax"
+    return f"Invalid YAML syntax at line {mark.line + 1}, column {mark.column + 1}"
+
+
 def _load_from_yaml(path: str) -> dict:
     """Load configuration from YAML file."""
     config_path = Path(path)
@@ -301,6 +428,10 @@ def _load_from_yaml(path: str) -> dict:
 
     if raw_data is None:
         raise ConfigError(f"Configuration file is empty: {path}")
+    if not isinstance(raw_data, dict):
+        raise ConfigError(
+            f"Configuration file must be a YAML mapping of settings, not a list or a value: {path}"
+        )
 
     # Substitute environment variables in YAML values
     return _substitute_env_vars(raw_data)
@@ -345,7 +476,7 @@ def load_config(path: str = "/app/config.yaml") -> Config:
         try:
             file_data = _load_from_yaml(path)
         except yaml.YAMLError as e:
-            raise ConfigError(f"Invalid YAML syntax: {e}")
+            raise ConfigError(_yaml_syntax_message(e))
         except ConfigError as e:
             if env_data is None or "empty" not in str(e):
                 raise
@@ -373,6 +504,7 @@ def load_config(path: str = "/app/config.yaml") -> Config:
         return config
     except Exception as e:
         error_msg = str(e)
+        errors = _field_errors(e)
 
         # Extract the most relevant error information
         if "validation error" in error_msg.lower():
@@ -387,6 +519,8 @@ def load_config(path: str = "/app/config.yaml") -> Config:
                     field_errors.append(line.strip())
 
             if field_errors:
-                raise ConfigError(f"Configuration validation failed:\n" + "\n".join(field_errors))
+                raise ConfigError(
+                    f"Configuration validation failed:\n" + "\n".join(field_errors), errors
+                )
 
-        raise ConfigError(f"Configuration validation failed: {error_msg}")
+        raise ConfigError(f"Configuration validation failed: {error_msg}", errors)
