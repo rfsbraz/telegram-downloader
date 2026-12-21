@@ -5,6 +5,18 @@
 
 * add missing dependency ([4542021](https://github.com/rfsbraz/telegram-downloader/commit/454202198134f12a4e8561bde262b69cad10035b))
 
+## [1.9.0](https://github.com/rfsbraz/telegram-downloader/compare/v1.8.0...v1.9.0) (2026-12-18)
+
+
+### Features
+
+* **config:** publish a JSON Schema for the config ([#147](https://github.com/rfsbraz/telegram-downloader/issues/147)) ([6f3be56](https://github.com/rfsbraz/telegram-downloader/commit/6f3be563cde13daf7f5c7a87a7ab8cdaa61cdd3a))
+
+
+### Bug Fixes
+
+* **logging:** mask phone number and API hash in debug logs ([#154](https://github.com/rfsbraz/telegram-downloader/issues/154)) ([46ff526](https://github.com/rfsbraz/telegram-downloader/commit/46ff5260df838e1363e3208752247a92a396ab8d))
+
 ## [1.8.0](https://github.com/rfsbraz/telegram-downloader/compare/v1.7.0...v1.8.0) (2026-11-26)
 
 
