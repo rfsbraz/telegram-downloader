@@ -4,12 +4,10 @@ Integration tests for filter chain pipeline.
 Tests the complete filter chain with multiple filter types.
 """
 import pytest
-from datetime import datetime, timezone, timedelta
 
 from src.filters.extension import ExtensionFilter
 from src.filters.size import SizeFilter
 from src.filters.composite import CompositeFilter
-from tests.conftest import MockDocument, MockMessage
 
 
 class TestFilterPipelineBasics:

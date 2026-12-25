@@ -109,22 +109,27 @@ class PrivateChatSource(BaseSource):
         """
         try:
             chat = await self.client.get_chat(self.chat_id)
+            if chat is None:
+                return f"Chat {self.chat_id}"
 
             # Check if it's saved messages (chat with self)
             me = await self.client.get_me()
-            if chat.id == me.id:
+            if me is not None and chat.id == me.id:
                 return "Saved Messages"
 
             # For users: use first_name (+ last_name)
-            if hasattr(chat, "first_name"):
-                name = chat.first_name
-                if hasattr(chat, "last_name") and chat.last_name:
-                    name += f" {chat.last_name}"
+            first_name = getattr(chat, "first_name", None)
+            if first_name:
+                name = first_name
+                last_name = getattr(chat, "last_name", None)
+                if last_name:
+                    name = f"{name} {last_name}"
                 return name
 
             # For groups/channels: use title
-            if hasattr(chat, "title"):
-                return chat.title
+            title = getattr(chat, "title", None)
+            if title:
+                return title
 
             # Fallback to ID
             return str(self.chat_id)

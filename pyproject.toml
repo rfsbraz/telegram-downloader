@@ -23,6 +23,10 @@ dev = [
     "pytest-cov>=4.1.0",
     "pytest-asyncio>=0.23.0",
     "jsonschema>=4.0.0",
+    "ruff>=0.8.0",
+    "mypy>=1.8.0",
+    "types-PyYAML",
+    "types-requests",
 ]
 
 [tool.pytest.ini_options]
@@ -69,3 +73,24 @@ exclude_lines = [
     "raise NotImplementedError",
     "if TYPE_CHECKING:",
 ]
+
+[tool.ruff]
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",  # pycodestyle errors
+    "W",  # pycodestyle warnings
+    "F",  # pyflakes
+]
+ignore = [
+    "E501",  # line length (not enforced here)
+]
+
+[tool.mypy]
+python_version = "3.12"
+explicit_package_bases = true
+ignore_missing_imports = true
+warn_unused_configs = true
+files = ["src", "healthcheck.py"]

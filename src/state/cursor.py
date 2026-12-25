@@ -19,9 +19,9 @@ class StateError(Exception):
     pass
 
 
-def _fingerprint_sqlite_files(path: Path) -> tuple:
+def _fingerprint_sqlite_files(path: Path) -> tuple[tuple[str, int, str | None], ...]:
     """Return hashes of a SQLite main file and any WAL/SHM sidecars."""
-    parts = []
+    parts: list[tuple[str, int, str | None]] = []
     for candidate in (path, Path(str(path) + "-wal"), Path(str(path) + "-shm")):
         if candidate.is_file():
             parts.append(

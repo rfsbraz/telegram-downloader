@@ -6,7 +6,7 @@ Tests extension matching, case insensitivity, archive handling, MIME fallback.
 import pytest
 
 from src.filters.extension import ExtensionFilter, _endswith_any
-from tests.conftest import MockDocument, MockMessage
+from tests.conftest import MockMessage
 
 
 class TestEndsWithAny:

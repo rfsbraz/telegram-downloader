@@ -1,6 +1,5 @@
 """Duplicate detection and conflict resolution, including a dry-run overlay."""
 
-from pathlib import Path
 
 import pytest
 
