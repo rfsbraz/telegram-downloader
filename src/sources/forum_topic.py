@@ -220,6 +220,15 @@ async def forum_topic_problem(client: Client, source, topic_id: int) -> str | No
     if not isinstance(source, ForumTopicSource):
         return f"Topic {topic_id} is set, but this chat is not a forum"
     try:
+        chat = await client.get_chat(source.chat_id)
+    except Exception:
+        chat = None
+    # A plain supergroup with a topic_id still becomes a ForumTopicSource, so
+    # check the chat itself. Only an explicit False counts: some chats and
+    # test doubles do not carry is_forum.
+    if chat is not None and getattr(chat, "is_forum", None) is False:
+        return f"Topic {topic_id} is set, but this chat is not a forum"
+    try:
         topic = await client.get_forum_topics_by_id(source.chat_id, topic_id)
     except Exception as e:
         return f"Forum topic {topic_id} could not be checked: {e}"

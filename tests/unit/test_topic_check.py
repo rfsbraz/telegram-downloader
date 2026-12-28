@@ -52,7 +52,7 @@ def write_config(tmp_path, sources):
     return str(path)
 
 
-def fake_telegram(monkeypatch, *, chat_type=ChatType.FORUM, topics=None, calls=None):
+def fake_telegram(monkeypatch, *, chat_type=ChatType.FORUM, is_forum=None, topics=None, calls=None):
     """Network stand-in. topics maps topic id to "ok", "deleted" or an exception."""
     calls = calls if calls is not None else []
     topics = topics or {}
@@ -85,7 +85,8 @@ def fake_telegram(monkeypatch, *, chat_type=ChatType.FORUM, topics=None, calls=N
 
     async def get_chat(self, chat_id):
         calls.append(f"get_chat:{chat_id}")
-        return SimpleNamespace(id=FORUM, type=chat_type, title="Forum", is_forum=chat_type == ChatType.FORUM)
+        forum = chat_type == ChatType.FORUM if is_forum is None else is_forum
+        return SimpleNamespace(id=FORUM, type=chat_type, title="Forum", is_forum=forum)
 
     async def get_forum_topics_by_id(self, chat_id, topic_ids):
         calls.append(f"get_forum_topics_by_id:{chat_id}:{topic_ids}")
@@ -178,6 +179,34 @@ class TestValidateTopic:
         assert [e["path"] for e in report["errors"]] == ["sources[0]"]
         assert topic_calls(calls) == []
 
+
+    @pytest.mark.asyncio
+    async def test_a_topic_on_a_supergroup_that_is_not_a_forum_is_reported(self, tmp_path, monkeypatch):
+        calls = fake_telegram(
+            monkeypatch,
+            chat_type=ChatType.SUPERGROUP,
+            is_forum=False,
+            topics={5: ValueError("CHANNEL_FORUM_MISSING")},
+        )
+        path = write_config(tmp_path, [{"chat_id": FORUM, "topic_id": 5}])
+
+        report = await validate(path)
+
+        assert report["ok"] is False
+        assert [e["path"] for e in report["errors"]] == ["sources[0]"]
+        assert "not a forum" in report["errors"][0]["message"]
+        assert topic_calls(calls) == []
+
+    @pytest.mark.asyncio
+    async def test_a_forum_supergroup_still_checks_its_topic(self, tmp_path, monkeypatch):
+        calls = fake_telegram(monkeypatch, chat_type=ChatType.SUPERGROUP, is_forum=True)
+        path = write_config(tmp_path, [{"chat_id": FORUM, "topic_id": 5}])
+
+        report = await validate(path)
+
+        assert report["ok"] is True, report
+        assert topic_calls(calls) == [f"get_forum_topics_by_id:{FORUM}:5"]
+
     @pytest.mark.asyncio
     async def test_sources_without_a_topic_skip_the_lookup(self, tmp_path, monkeypatch):
         calls = fake_telegram(monkeypatch)
@@ -248,6 +277,35 @@ class TestPreviewTopic:
 
         assert code == 1 and report["ok"] is False
         assert topic_calls(calls) == []
+
+
+    @pytest.mark.asyncio
+    async def test_a_topic_on_a_supergroup_that_is_not_a_forum_fails_its_source(self, tmp_path, monkeypatch, capsys):
+        calls = fake_telegram(
+            monkeypatch,
+            chat_type=ChatType.SUPERGROUP,
+            is_forum=False,
+            topics={5: ValueError("CHANNEL_FORUM_MISSING")},
+        )
+        path = write_config(tmp_path, [{"chat_id": FORUM, "topic_id": 5}])
+
+        code, report, err = await preview(path, capsys)
+
+        assert code == 1 and report["ok"] is False
+        assert "not a forum" in err
+        assert topic_calls(calls) == []
+
+    @pytest.mark.asyncio
+    async def test_the_log_summary_counts_sources_dropped_for_a_bad_topic(self, tmp_path, monkeypatch, capsys):
+        fake_telegram(monkeypatch, topics={9: "deleted"})
+        path = write_config(tmp_path, [{"chat_id": FORUM, "topic_id": 9}])
+
+        code, report, err = await preview(path, capsys)
+
+        assert code == 1
+        assert (report["summary"]["sources_checked"], report["summary"]["sources_failed"]) == (1, 1)
+        assert "Sources checked:    1" in err
+        assert "Sources failed:     1" in err
 
     @pytest.mark.asyncio
     async def test_sources_without_a_topic_skip_the_lookup(self, tmp_path, monkeypatch, capsys):

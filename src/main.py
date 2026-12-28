@@ -574,7 +574,7 @@ async def startup_validation(cfg, log, client):
     return sources_with_filters
 
 
-async def run_check(cfg, log, state_store, client, sources_with_filters, history=None, pending=None, limiter=None, report=None):
+async def run_check(cfg, log, state_store, client, sources_with_filters, history=None, pending=None, limiter=None, report=None, rejected_sources=0):
     """
     Single check iteration - process all configured sources.
 
@@ -591,6 +591,8 @@ async def run_check(cfg, log, state_store, client, sources_with_filters, history
         pending: Optional PendingDownloads queue for resumable downloads
         limiter: Optional shared RateLimiter capping aggregate download speed
         report: Optional list that dry-run appends one entry per file to
+        rejected_sources: Sources dropped before the check, counted in the
+            logged summary only (preview passes its rejected count)
 
     Returns:
         Run summary dict (sources checked, files downloaded/skipped/failed,
@@ -600,7 +602,7 @@ async def run_check(cfg, log, state_store, client, sources_with_filters, history
     try:
         result = await _run_check_body(
             cfg, log, state_store, client, sources_with_filters,
-            history, pending, limiter, run_started, report,
+            history, pending, limiter, run_started, report, rejected_sources,
         )
     except BaseException:
         get_metrics().record_check(
@@ -614,7 +616,7 @@ async def run_check(cfg, log, state_store, client, sources_with_filters, history
 
 async def _run_check_body(
     cfg, log, state_store, client, sources_with_filters, history, pending, limiter, run_started,
-    report=None,
+    report=None, rejected_sources=0,
 ):
     totals = {
         "downloaded": 0,
@@ -868,8 +870,8 @@ async def _run_check_body(
     downloaded_label = "Files that would download:" if dry_run else "Files downloaded:  "
     bytes_label = "Bytes that would transfer:" if dry_run else "Bytes downloaded:  "
     log.info("=" * 18 + " Run Summary " + "=" * 18)
-    log.info(f"Sources checked:    {len(sources_with_filters)}")
-    log.info(f"Sources failed:     {sources_failed}")
+    log.info(f"Sources checked:    {len(sources_with_filters) + rejected_sources}")
+    log.info(f"Sources failed:     {sources_failed + rejected_sources}")
     log.info(f"{downloaded_label} {totals['downloaded']}")
     log.info(f"Files skipped:      {skipped_total}{breakdown}")
     log.info(f"Files failed:       {total_failed}")
@@ -1121,7 +1123,11 @@ async def main(
                 await service.run()
             else:
                 log.info("Running in single-shot mode")
-                check_args = {"report": preview["files"]} if preview is not None else {}
+                check_args = (
+                    {"report": preview["files"], "rejected_sources": preview.get("rejected", 0)}
+                    if preview is not None
+                    else {}
+                )
                 summary = await run_check(cfg, log, state_store, client, sources_with_filters, history, pending, limiter, **check_args)
                 if preview is not None:
                     preview["summary"] = summary
