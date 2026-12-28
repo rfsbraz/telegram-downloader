@@ -6,7 +6,7 @@ Without options the program starts the downloader as it always has.
 import argparse
 
 
-def parse_args(argv: list[str]) -> argparse.Namespace:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m src.main",
         allow_abbrev=False,
@@ -35,6 +35,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         metavar="PATH",
         help="with --preview, also write the JSON report to this file",
     )
+    return parser
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = build_parser()
     args = parser.parse_args(argv)
     if args.json and not (args.validate or args.preview):
         parser.error("--json needs --validate or --preview")
