@@ -186,7 +186,7 @@ def _parse_value(key: str, value: str) -> Any:
         try:
             return int(value)
         except ValueError:
-            raise ConfigError(f"Invalid integer value for {key}: must be an integer")
+            raise ConfigError(f"Invalid integer value for {key}: must be an integer") from None
 
     return value
 
@@ -402,7 +402,7 @@ def load_config(path: str = "/app/config.yaml") -> Config:
         try:
             data["api_id"] = int(os.environ["API_ID"])
         except ValueError:
-            raise ConfigError("Environment variable API_ID must be a valid integer")
+            raise ConfigError("Environment variable API_ID must be a valid integer") from None
 
     if "API_HASH" in os.environ and "api_hash" not in data:
         data["api_hash"] = os.environ["API_HASH"]

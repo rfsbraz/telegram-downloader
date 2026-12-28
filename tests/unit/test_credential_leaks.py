@@ -1,5 +1,6 @@
 """Phone number and API hash must not reach logs or config errors (#155)."""
 import logging
+import traceback
 
 import pytest
 
@@ -212,3 +213,21 @@ class TestOtherConfigErrorsHideRejectedValues:
         message = _error_text(path)
         assert SENTINEL not in message
         assert "api_id" in message
+
+    @pytest.mark.parametrize("variable", ["TDL_API_ID", "API_ID"])
+    def test_invalid_integer_env_var_traceback_does_not_show_the_value(
+        self, tmp_path, monkeypatch, variable
+    ):
+        monkeypatch.setenv(variable, SENTINEL)
+        # The legacy API_ID is only read when the file has no api_id.
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            f'api_hash: "{API_HASH}"\nphone_number: "{PHONE}"\nsources:\n  - url: https://t.me/example\n',
+            encoding="utf-8",
+        )
+        error = _raised_error(path)
+        assert SENTINEL not in str(error)
+        assert error.__cause__ is None
+        assert error.__suppress_context__ is True
+        formatted = "".join(traceback.format_exception(error))
+        assert SENTINEL not in formatted
