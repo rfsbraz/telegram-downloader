@@ -186,7 +186,7 @@ def _parse_value(key: str, value: str) -> Any:
         try:
             return int(value)
         except ValueError:
-            raise ConfigError(f"Invalid integer value for {key}: {value}")
+            raise ConfigError(f"Invalid integer value for {key}: must be an integer")
 
     return value
 

@@ -10,6 +10,12 @@ API_HASH = "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
 PHONE = "+15550199999"
 PHONE_DIGITS = "15550199999"
 NUMERIC_HASH = "12345678901234567890123456789012"
+SENTINEL = "SECRET_API_HASH_XYZ123"
+
+
+@pytest.fixture(autouse=True)
+def _no_config_env(clean_env):
+    """Config env vars would override the YAML these tests rely on."""
 
 
 def _write_config(tmp_path, phone_line: str, hash_line: str):
@@ -132,3 +138,77 @@ class TestConfigErrorsHideCredentials:
         message = _error_text(path)
         assert API_HASH not in message
         assert PHONE_DIGITS not in message
+
+
+def _raised_error(path) -> ConfigError:
+    with pytest.raises(ConfigError) as exc_info:
+        load_config(str(path))
+    return exc_info.value
+
+
+class TestYamlSyntaxErrorsHideCredentials:
+    @pytest.mark.parametrize(
+        "bad_line",
+        [
+            f"api_hash: *{SENTINEL}",
+            f'api_hash: "{SENTINEL}',
+            f"api_hash: &{SENTINEL} [",
+            f"api_hash: !!{SENTINEL} x",
+        ],
+    )
+    def test_syntax_error_reports_only_line_and_column(self, tmp_path, bad_line):
+        path = _write_config(tmp_path, f'phone_number: "{PHONE}"', bad_line)
+        message = _error_text(path)
+        assert SENTINEL not in message
+        assert message.startswith("Invalid YAML syntax at line ")
+        assert ", column " in message
+
+
+class TestConfigErrorsDoNotChainTheOriginalException:
+    @pytest.mark.parametrize(
+        "lines",
+        [
+            # pydantic validation error
+            f"api_id: 12345\napi_hash: {NUMERIC_HASH}\n",
+            # YAML syntax error
+            f"api_id: 12345\napi_hash: *{SENTINEL}\n",
+            # YAML constructor error from an explicit type tag
+            f"api_id: 12345\napi_hash: !!int {SENTINEL}\n",
+        ],
+    )
+    def test_original_exception_is_not_chained(self, tmp_path, lines):
+        path = tmp_path / "config.yaml"
+        path.write_text(lines, encoding="utf-8")
+        error = _raised_error(path)
+        assert error.__cause__ is None
+        assert error.__suppress_context__ is True
+
+
+class TestOtherConfigErrorsHideRejectedValues:
+    @pytest.mark.parametrize(
+        "setting",
+        [
+            "daemon:\n  log_level: {secret}",
+            "schedule_active_hours: {secret}",
+            "max_download_speed: {secret}",
+            "min_free_space: {secret}",
+        ],
+    )
+    def test_custom_validator_does_not_echo_the_value(self, tmp_path, setting):
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            f'api_id: 12345\napi_hash: "{API_HASH}"\n'
+            + setting.format(secret=SENTINEL)
+            + "\n",
+            encoding="utf-8",
+        )
+        message = _error_text(path)
+        assert SENTINEL not in message
+        assert "Configuration validation failed" in message
+
+    def test_invalid_integer_env_var_does_not_echo_the_value(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("TDL_API_ID", SENTINEL)
+        path = _write_config(tmp_path, f'phone_number: "{PHONE}"', f'api_hash: "{API_HASH}"')
+        message = _error_text(path)
+        assert SENTINEL not in message
+        assert "api_id" in message
