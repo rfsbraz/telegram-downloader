@@ -38,6 +38,7 @@ from src.client.downloader import DiskFullError, temp_path
 from src.client.hooks import run_post_download_hook
 from src.client.ratelimit import RateLimiter, parse_rate
 from src.notifications import NotificationManager, DiscordNotifier, GenericWebhook
+from src.notifications.base import Notifier
 from src.client.errors import AUTH_ERRORS
 from src.daemon.health import HealthMonitor
 from src.daemon.service import notify_low_disk_space
@@ -50,11 +51,11 @@ from src.metrics import (
 )
 
 
-def setup_logging(log_file: str, verbosity: str) -> logging.Logger:
+def setup_logging(log_file: str | Path | None, verbosity: str) -> logging.Logger:
     """Configure logging with file and console handlers.
 
     Args:
-        log_file: Path to log file (empty string disables file logging)
+        log_file: Path to log file (empty/None disables file logging)
         verbosity: Logging level (quiet, normal, verbose)
 
     Returns:
@@ -71,10 +72,10 @@ def setup_logging(log_file: str, verbosity: str) -> logging.Logger:
         "%Y-%m-%d %H:%M:%S"
     )
 
-    handlers = [logging.StreamHandler(sys.stdout)]
+    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
     if log_file:
         handlers.append(
-            RotatingFileHandler(log_file, maxBytes=2_000_000, backupCount=3)
+            RotatingFileHandler(str(log_file), maxBytes=2_000_000, backupCount=3)
         )
 
     for h in handlers:
@@ -855,7 +856,7 @@ def build_notification_manager(cfg, log) -> Optional[NotificationManager]:
     """Build the NotificationManager from config, or None if disabled."""
     notification_manager = None
     if cfg.notifications.enabled:
-        notifiers = []
+        notifiers: list[Notifier] = []
 
         # Add Discord notifier if webhook URL is configured
         if cfg.notifications.discord_webhook_url:

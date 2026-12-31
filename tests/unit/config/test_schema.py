@@ -4,7 +4,6 @@ Unit tests for configuration schema validation.
 Tests Pydantic validators for Config, SourceConfig, GlobalFilters, etc.
 """
 import pytest
-from datetime import datetime
 from pathlib import Path
 
 from pydantic import ValidationError

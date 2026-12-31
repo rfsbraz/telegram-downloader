@@ -15,7 +15,7 @@ import logging
 import time
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Optional
+from typing import Any, Callable, Optional
 
 from pyrogram import Client
 from pyrogram.types import Message
@@ -65,9 +65,20 @@ logging.getLogger("pyrogram.client").addHandler(_handler)
 
 def _flood_seconds(exc: FloodWait) -> float:
     try:
-        return float(exc.value)
+        value = exc.value
+        if value is None:
+            return 0.0
+        return float(value)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _message_chat_id(message: Message) -> int:
+    """Return the chat id for a message, or raise if Telegram omitted it."""
+    chat = message.chat
+    if chat is None or chat.id is None:
+        raise ValueError("Message has no chat id")
+    return int(chat.id)
 
 
 def _start_cooldown(seconds: float) -> float:
@@ -168,18 +179,23 @@ async def download_media_with_retry(
             if int(percent) % 10 == 0 and int(percent) > 0:
                 log.debug(f"Download progress: {percent:.1f}% ({current}/{total} bytes)")
 
+    progress_callback: Callable[[int, int], Any]
     if limiter:
         # Async callback: pyrogram awaits coroutine progress callbacks, so
         # the limiter can sleep without blocking the event loop
-        async def progress_callback(current: int, total: int) -> None:
+        async def _async_progress(current: int, total: int) -> None:
             delta = current - progress_state["last"]
             progress_state["last"] = current
             if delta > 0:
                 await limiter.throttle(delta)
             _log_progress(current, total)
+
+        progress_callback = _async_progress
     else:
-        def progress_callback(current: int, total: int) -> None:
+        def _sync_progress(current: int, total: int) -> None:
             _log_progress(current, total)
+
+        progress_callback = _sync_progress
 
     # Main download loop with retry logic
     # A while loop so FloodWait retries do not use up an attempt
@@ -239,7 +255,7 @@ async def download_media_with_retry(
                     # Re-fetch message to get fresh file references before retry
                     try:
                         fresh = await client.get_messages(
-                            chat_id=message.chat.id,
+                            chat_id=_message_chat_id(message),
                             message_ids=message.id,
                             replies=0,
                         )
@@ -273,7 +289,7 @@ async def download_media_with_retry(
                         # Refresh message reference before retry
                         try:
                             fresh = await client.get_messages(
-                                chat_id=message.chat.id,
+                                chat_id=_message_chat_id(message),
                                 message_ids=message.id,
                                 replies=0,
                             )
@@ -352,7 +368,7 @@ async def download_media_with_retry(
                 )
                 try:
                     fresh = await client.get_messages(
-                        chat_id=message.chat.id,
+                        chat_id=_message_chat_id(message),
                         message_ids=message.id,
                         replies=0,
                     )

@@ -6,7 +6,6 @@ Tests the complete load_config() flow with YAML and environment variables.
 import pytest
 
 from src.config.loader import load_config, ConfigError
-from src.config.schema import Config
 
 
 class TestFullConfigLoading:

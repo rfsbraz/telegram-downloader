@@ -6,7 +6,6 @@ Tests size range filtering, optional bounds, edge cases.
 import pytest
 
 from src.filters.size import SizeFilter
-from tests.conftest import MockMessage
 
 
 class TestSizeFilterBasics:

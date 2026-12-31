@@ -64,7 +64,9 @@ async def create_source(
     # Resolve to Chat object and get numeric ID
     # This handles both usernames and numeric IDs
     chat = await client.get_chat(chat_id)
-    resolved_id = chat.id  # Always numeric, permanent identifier
+    if chat is None or chat.id is None or chat.type is None:
+        raise ValueError(f"Could not resolve chat: {chat_id!r}")
+    resolved_id = int(chat.id)  # Always numeric, permanent identifier
 
     # Match chat type and create appropriate source
     match chat.type:

@@ -7,7 +7,7 @@ import pytest
 from pathlib import Path
 
 from src.config.schema import Config, GlobalFilters, DaemonConfig
-from src.config.loader import load_config, ConfigError
+from src.config.loader import load_config
 
 
 @pytest.mark.smoke

@@ -1,9 +1,8 @@
 """Unit tests for download_media_with_retry zero-byte validation."""
 
-import asyncio
 import logging
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pyrogram.errors import FileReferenceExpired

@@ -6,7 +6,6 @@ Tests health file parsing, status validation, and exit codes.
 import subprocess
 import sys
 import os
-import pytest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 

@@ -8,7 +8,6 @@ import pytest
 from src.filters.composite import CompositeFilter
 from src.filters.extension import ExtensionFilter
 from src.filters.size import SizeFilter
-from tests.conftest import MockMessage
 
 
 class MockPassFilter:

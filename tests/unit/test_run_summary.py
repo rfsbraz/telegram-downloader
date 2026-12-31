@@ -4,7 +4,6 @@ Unit tests for the run summary statistics (issue #34).
 Covers byte formatting and the daemon merging the check function's
 summary dict into the success notification details.
 """
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 from src.main import format_bytes

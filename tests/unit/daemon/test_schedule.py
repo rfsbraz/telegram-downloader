@@ -5,7 +5,6 @@ Covers window parsing (single, multiple, cross-midnight) and the
 active-hours check, plus the daemon gate.
 """
 from datetime import time
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest

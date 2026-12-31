@@ -7,7 +7,6 @@ Uses WAL mode for concurrent access alongside CursorStore on the same database.
 
 import sqlite3
 import time
-from pathlib import Path
 from typing import Optional
 
 from .cursor import StateError, open_sqlite

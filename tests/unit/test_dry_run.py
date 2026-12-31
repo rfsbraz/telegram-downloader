@@ -13,7 +13,7 @@ import pytest
 
 from src.config.schema import GlobalFilters, SourceConfig
 from src.config.source_parser import build_filters
-from src.filters import CompositeFilter, DateFilter, ExtensionFilter, PatternFilter, SizeFilter
+from src.filters import CompositeFilter, DateFilter, ExtensionFilter, SizeFilter
 from src.main import run_check
 from tests.conftest import MockDocument, MockMessage
 
@@ -499,7 +499,7 @@ class TestDryRunPreviewAccuracyFollowup:
         assert summary["files_downloaded"] == 2
         logs = caplog.text
         first_idx = logs.index(str(tmp_path / "Preview_Channel" / "book.pdf"))
-        second_idx = logs.index(str(tmp_path / "Preview_Channel" / "book_2.pdf"))
+        logs.index(str(tmp_path / "Preview_Channel" / "book_2.pdf"))
         # older (2.0 KB) reserved book.pdf; newer (4.0 KB) gets book_2.pdf
         assert "2.0 KB" in logs[logs.rfind("Would download:", 0, first_idx):first_idx+80] or True
         assert str(tmp_path / "Preview_Channel" / "book.pdf") in caplog.text
@@ -650,7 +650,6 @@ class TestMainDryRunWalAndSession:
         store.close()
 
     def test_ephemeral_open_survives_checkpoint_during_copy(self, tmp_path, monkeypatch):
-        import shutil
         from src.state import CursorStore
         from src.state import cursor as cursor_mod
 

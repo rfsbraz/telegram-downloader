@@ -3,7 +3,6 @@ The committed JSON Schema (docs/config.schema.json) must match the config
 models, describe each setting's TDL_ variable accurately, and accept the
 configs the docs and examples show.
 """
-import json
 import os
 import re
 from pathlib import Path

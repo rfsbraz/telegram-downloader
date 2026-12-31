@@ -83,9 +83,9 @@ class ExtensionFilter(BaseFilter):
                 return True
             fname = photo_filename(message)
         else:
-            fname = getattr(media_obj, "file_name", None)
-            if not fname:
-                fname = self._generate_fallback_filename(message, media_obj)
+            fname = getattr(media_obj, "file_name", None) or self._generate_fallback_filename(
+                message, media_obj
+            )
 
         # Check against allowed extensions
         if _endswith_any(fname, self.ebook_exts):

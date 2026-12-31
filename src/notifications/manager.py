@@ -1,6 +1,7 @@
 """Central notification orchestration with throttling."""
 import asyncio
 import logging
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Optional
 
@@ -29,7 +30,7 @@ class NotificationManager:
 
     def __init__(
         self,
-        notifiers: list[Notifier],
+        notifiers: Sequence[Notifier],
         throttle_seconds: int = 60
     ):
         """
@@ -39,7 +40,7 @@ class NotificationManager:
             notifiers: List of notification channel implementations
             throttle_seconds: Minimum seconds between notifications of same level
         """
-        self.notifiers = notifiers
+        self.notifiers = list(notifiers)
         self.throttle_seconds = throttle_seconds
         self.last_notification: dict[str, datetime] = {}
         self.log = logging.getLogger("notifications")

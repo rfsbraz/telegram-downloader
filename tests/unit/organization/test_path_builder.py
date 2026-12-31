@@ -4,8 +4,6 @@ Unit tests for destination path construction.
 Tests both default (subfolder per source) and flat structure modes.
 """
 import pytest
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
 
 from src.config.schema import SourceConfig
 from src.organization.path_builder import build_destination_path

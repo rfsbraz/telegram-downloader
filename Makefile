@@ -7,7 +7,7 @@ PYTHON_VERSION := $(shell cat .python-version 2>/dev/null || echo 3.12)
 
 IMAGE_NAME := telegram-downloader
 
-.PHONY: build run clean test unit integration
+.PHONY: build run clean test unit integration lint typecheck
 
 build:
 	docker build \
@@ -32,3 +32,9 @@ unit:
 
 integration:
 	pytest tests/integration -v --cov=src --cov-report=term-missing
+
+lint:
+	ruff check src tests healthcheck.py
+
+typecheck:
+	mypy src healthcheck.py

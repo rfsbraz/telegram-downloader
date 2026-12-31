@@ -9,7 +9,6 @@ import logging
 from typing import AsyncIterator
 from pyrogram import Client, raw
 from pyrogram.types import Message
-from pyrogram.enums import MessagesFilter
 
 from src.sources.base import BaseSource
 from src.media import has_source_media
@@ -203,7 +202,7 @@ class ForumTopicSource(BaseSource):
         try:
             async for topic in self.client.get_forum_topics(self.chat_id):
                 if topic.id == self.topic_id:
-                    topic_title = topic.title
+                    topic_title = getattr(topic, "title", None) or topic_title
                     break
         except Exception:
             pass
