@@ -378,7 +378,7 @@ Example:
 | `TDL_MIN_FREE_SPACE` | string | `1GB` | Free space to keep on the download volume, e.g. `5GB`. A file that would go below it (counting downloads already running) stays pending and an error notification is sent. When the volume is already below it, the check is skipped. `0` turns the check off |
 | `TDL_POST_DOWNLOAD_HOOK` | string | unset | Command run after each successful download (see the README for placeholders) |
 | `TDL_POST_DOWNLOAD_HOOK_TIMEOUT` | integer | `300` | Seconds before the hook is stopped (1-86400) |
-| `TDL_VERBOSITY` | string | `normal` | `quiet` (WARNING), `normal` (INFO) or `verbose` (DEBUG) |
+| `TDL_VERBOSITY` | string | `normal` | `quiet` (WARNING), `normal` (INFO) or `verbose` (DEBUG). Kurigram stays at INFO in verbose mode, so its request dumps, which can contain the phone number and API hash, are not logged |
 | `TDL_LOG_FILE` | path | unset | Also write logs to this file |
 | `TDL_TEST_MODE` | boolean | `false` | Connect to Telegram's test servers (needs a test account) |
 

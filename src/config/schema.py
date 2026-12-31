@@ -32,7 +32,7 @@ class DaemonConfig(BaseModel):
         level = v.strip().upper()
         if level not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
             raise ValueError(
-                f"daemon log_level must be DEBUG, INFO, WARNING, ERROR or CRITICAL, got {v!r}"
+                "daemon log_level must be DEBUG, INFO, WARNING, ERROR or CRITICAL"
             )
         return level
 
@@ -212,8 +212,13 @@ class Config(BaseModel):
             from src.daemon.schedule import parse_active_hours
             try:
                 parse_active_hours(v)
-            except ValueError as e:
-                raise ValueError(str(e))
+            except ValueError:
+                # The parser's message quotes the window, which could be a
+                # credential pasted or substituted into this field.
+                raise ValueError(
+                    "Invalid schedule_active_hours. Expected 24h windows like "
+                    "'02:00-08:00', separated by commas"
+                ) from None
         return v
 
     @field_validator("max_download_speed")
@@ -225,8 +230,10 @@ class Config(BaseModel):
             from src.client.ratelimit import parse_rate
             try:
                 parse_rate(v)
-            except ValueError as e:
-                raise ValueError(str(e))
+            except ValueError:
+                raise ValueError(
+                    "Invalid max_download_speed. Expected a size like '500KB' or '5MB'"
+                ) from None
         return v
 
     @field_validator("min_free_space")
@@ -237,8 +244,10 @@ class Config(BaseModel):
             from src.config.source_parser import parse_size
             try:
                 parse_size(v)
-            except Exception as e:
-                raise ValueError(f"Invalid min_free_space '{v}': {e}")
+            except Exception:
+                raise ValueError(
+                    "Invalid min_free_space. Expected a size like '1GB', or '0' to turn it off"
+                ) from None
         return v
 
     @field_validator("api_hash")

@@ -82,10 +82,11 @@ def setup_logging(log_file: str, verbosity: str) -> logging.Logger:
 
     logging.basicConfig(level=level, handlers=handlers, force=True)
 
-    # Quiet noisy libraries (unless verbose mode for debugging)
-    lib_level = logging.DEBUG if level == logging.DEBUG else logging.WARNING
+    # Quiet noisy libraries. Kurigram stays at INFO even in verbose mode:
+    # at DEBUG it logs every request as "Sent: ...", and auth.SendCode
+    # carries the phone number and API hash.
     for name, lvl in [
-        ("pyrogram", lib_level),
+        ("pyrogram", logging.INFO if level == logging.DEBUG else logging.WARNING),
         ("httpx", logging.WARNING),
         ("urllib3", logging.WARNING),
         ("asyncio", logging.WARNING),

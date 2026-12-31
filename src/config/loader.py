@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import ValidationError
 
 from .schema import Config
 
@@ -32,6 +33,42 @@ from .schema import Config
 class ConfigError(Exception):
     """User-friendly configuration error."""
     pass
+
+
+def _field_path(loc: tuple) -> str:
+    """('sources', 0, 'url') -> 'sources[0].url'."""
+    path = ""
+    for part in loc:
+        if isinstance(part, int):
+            path += f"[{part}]"
+        else:
+            path += f".{part}" if path else str(part)
+    return path
+
+
+def _validation_message(exc: ValidationError) -> str:
+    """List each failing setting and why, without the value that failed.
+
+    pydantic's own message includes input_value, so an unquoted phone_number
+    or an all-digit api_hash (both read by YAML as ints) would be printed.
+    """
+    lines = [
+        f"{_field_path(err['loc'])}: {err['msg']}" if err["loc"] else err["msg"]
+        for err in exc.errors(include_url=False, include_context=False, include_input=False)
+    ]
+    return "Configuration validation failed:\n" + "\n".join(lines)
+
+
+def _yaml_syntax_message(error: yaml.YAMLError) -> str:
+    """Describe a YAML syntax error by line and column only.
+
+    PyYAML's own message can quote the source, for example an undefined alias
+    repeats its name, so none of that text is used.
+    """
+    mark = getattr(error, "problem_mark", None) or getattr(error, "context_mark", None)
+    if mark is None:
+        return "Invalid YAML syntax"
+    return f"Invalid YAML syntax at line {mark.line + 1}, column {mark.column + 1}"
 
 
 # Fields that should be parsed as comma-separated lists
@@ -149,7 +186,7 @@ def _parse_value(key: str, value: str) -> Any:
         try:
             return int(value)
         except ValueError:
-            raise ConfigError(f"Invalid integer value for {key}: {value}")
+            raise ConfigError(f"Invalid integer value for {key}: must be an integer") from None
 
     return value
 
@@ -345,12 +382,18 @@ def load_config(path: str = "/app/config.yaml") -> Config:
         try:
             file_data = _load_from_yaml(path)
         except yaml.YAMLError as e:
-            raise ConfigError(f"Invalid YAML syntax: {e}")
+            raise ConfigError(_yaml_syntax_message(e)) from None
         except ConfigError as e:
             if env_data is None or "empty" not in str(e):
                 raise
         except Exception as e:
-            raise ConfigError(f"Failed to read configuration file: {e}")
+            # PyYAML constructors raise plain ValueError, KeyError and the like
+            # for a bad explicit tag such as `api_hash: !!int <value>`, and those
+            # messages quote the value.
+            raise ConfigError(
+                f"Failed to read configuration file ({type(e).__name__}). "
+                "Check the YAML values, and quote phone_number and api_hash."
+            ) from None
 
     data = _merge(file_data, env_data or {})
 
@@ -359,7 +402,7 @@ def load_config(path: str = "/app/config.yaml") -> Config:
         try:
             data["api_id"] = int(os.environ["API_ID"])
         except ValueError:
-            raise ConfigError("Environment variable API_ID must be a valid integer")
+            raise ConfigError("Environment variable API_ID must be a valid integer") from None
 
     if "API_HASH" in os.environ and "api_hash" not in data:
         data["api_hash"] = os.environ["API_HASH"]
@@ -369,24 +412,8 @@ def load_config(path: str = "/app/config.yaml") -> Config:
 
     # Validate with pydantic
     try:
-        config = Config.model_validate(data)
-        return config
+        return Config.model_validate(data)
+    except ValidationError as e:
+        raise ConfigError(_validation_message(e)) from None
     except Exception as e:
-        error_msg = str(e)
-
-        # Extract the most relevant error information
-        if "validation error" in error_msg.lower():
-            lines = error_msg.split("\n")
-            field_errors = []
-            for line in lines:
-                if "Field required" in line:
-                    field_errors.append(line.strip())
-                elif "Input should be" in line:
-                    field_errors.append(line.strip())
-                elif "should be greater than" in line:
-                    field_errors.append(line.strip())
-
-            if field_errors:
-                raise ConfigError(f"Configuration validation failed:\n" + "\n".join(field_errors))
-
-        raise ConfigError(f"Configuration validation failed: {error_msg}")
+        raise ConfigError(f"Configuration validation failed ({type(e).__name__})") from None
