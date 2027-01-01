@@ -68,10 +68,10 @@ services:
     tty: true
 EOF
 
-docker compose run --rm telegram-downloader
+docker compose run --rm -e TDL_DRY_RUN=false -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO telegram-downloader
 ```
 
-On first run, you'll be prompted for the Telegram verification code sent to your phone. After authentication, restart with `docker compose up -d` for daemon mode.
+On first run, you'll be prompted for the Telegram verification code sent to your phone. After authentication, restart with `docker compose up -d` for daemon mode. If an agent will read the logs, first set `TDL_VERBOSITY=normal`, `TDL_DAEMON_LOG_LEVEL=INFO` and `TDL_DRY_RUN=false` in the service's Compose environment, because `docker compose up` has no `-e` option.
 
 Installing on Unraid? See [Install on Unraid](#install-on-unraid) for the template and the first-run login steps.
 
@@ -109,6 +109,16 @@ All configuration is done via environment variables with the `TDL_` prefix. See 
 - TDL_GLOBAL_FILTERS_INCLUDE_PHOTOS=true
 ```
 
+### AI agents
+
+An agent can write the config for you. Give it [llms.txt](https://rfsbraz.github.io/telegram-downloader/llms.txt), the [config JSON Schema](https://rfsbraz.github.io/telegram-downloader/config.schema.json) and the [recipes](https://rfsbraz.github.io/telegram-downloader/recipes/), or install the setup skill:
+
+```bash
+npx skills add rfsbraz/telegram-downloader --skill telegram-downloader-setup
+```
+
+The skill drafts the settings, runs `--validate` and `--preview`, and asks before the first real run.
+
 ### Validate
 
 Check the config, the Telegram login, the sources and the storage paths without running anything:
@@ -121,7 +131,7 @@ Errors are listed by field path, `--json` prints them as JSON, and the exit code
 
 ### Dry run
 
-For a structured report of the same preview, run `docker compose run --rm telegram-downloader python3 -m src.main --preview --json`. It lists each file with the action and the reason for a skip. It downloads nothing, leaves your files, session and state as they are, and never starts a login.
+For a structured report of the same preview, run `docker compose run --rm -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO telegram-downloader python3 -m src.main --preview --json`. It lists each file with the action and the reason for a skip. It downloads nothing, leaves your files, session and state as they are, and never starts a login.
 
 Preview what a run would download without writing anything:
 

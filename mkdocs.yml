@@ -173,6 +173,7 @@ nav:
   - Getting Started:
     - Quick Start: quickstart.md
     - Configuration: configuration.md
+    - Recipes: recipes.md
     - Moving from telegram-download-daemon: migrating-from-telegram-download-daemon.md
 
   - Operations:
