@@ -109,6 +109,16 @@ All configuration is done via environment variables with the `TDL_` prefix. See 
 - TDL_GLOBAL_FILTERS_INCLUDE_PHOTOS=true
 ```
 
+### Validate
+
+Check the config, the Telegram login, the sources and the storage paths without running anything:
+
+```bash
+docker compose run --rm telegram-downloader python3 -m src.main --validate
+```
+
+Errors are listed by field path, `--json` prints them as JSON, and the exit code is 1 when a check fails. It downloads nothing, leaves your files, session and state as they are, and never starts a login.
+
 ### Dry run
 
 Preview what a run would download without writing anything:

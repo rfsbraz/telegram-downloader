@@ -38,13 +38,13 @@ class TestParseValue:
     def test_parse_boolean_true(self):
         """Boolean fields should parse true values correctly."""
         for value in ["true", "True", "TRUE", "1", "yes", "Yes", "on", "ON"]:
-            result = _parse_value("enabled", value)
+            result = _parse_value("daemon_enabled", value)
             assert result is True, f"Expected True for '{value}'"
 
     def test_parse_boolean_false(self):
         """Boolean fields should parse false values correctly."""
         for value in ["false", "False", "FALSE", "0", "no", "No", "off", "OFF"]:
-            result = _parse_value("enabled", value)
+            result = _parse_value("daemon_enabled", value)
             assert result is False, f"Expected False for '{value}'"
 
     def test_parse_integer_field(self):
