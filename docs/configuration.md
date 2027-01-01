@@ -147,6 +147,38 @@ It never downloads anything and never writes: the session is opened from a throw
 
 Running the program with no options starts the downloader as before. Unknown options are rejected.
 
+## Preview report
+
+`--preview` runs one dry-run check and reports each file it would download or skip:
+
+```bash
+docker compose run --rm telegram-downloader python3 -m src.main --preview --json
+```
+
+It is the dry run above with a structured report. It reads the Telegram history from the current cursor and applies your filters, so you see what a real run would do. It never starts daemon mode, the metrics server or notifications, and it does not write the log file or the daemon health file, even when the login fails. The container entrypoint skips its ownership fix for this option. Nothing is downloaded, and cursors, history and the pending queue stay untouched. Like the dry run, it needs an existing login. It checks the login before it starts the client and never starts one itself: a session that is not logged in stops with "The session is not logged in" and exit code 1, and no login code is requested.
+
+`--json` prints the report to stdout and sends the log to stderr. `--report PATH` also writes the report to a file. Without either, you get the usual dry-run log. The exit code is 1 when the preview fails, when a source fails during the scan (the files found are still listed, with `"ok": false`), or when `--report` cannot be written.
+
+```json
+{
+  "ok": true,
+  "dry_run": true,
+  "summary": {
+    "sources_checked": 1,
+    "sources_failed": 0,
+    "would_download": 1,
+    "would_skip": 1,
+    "bytes_to_download": 2048
+  },
+  "files": [
+    {"source": "Example Channel", "file": "notes.txt", "size": 100, "action": "skip", "reason": "extension", "destination": null},
+    {"source": "Example Channel", "file": "book.pdf", "size": 2048, "action": "download", "reason": null, "destination": "/downloads/Example_Channel/book.pdf"}
+  ]
+}
+```
+
+`reason` is `extension`, `size`, `pattern`, `date`, `photos disabled`, `already tracked`, `duplicate` or `path error`. If the preview fails, the report is `{"ok": false, "error": "..."}`.
+
 ## Dry run
 
 Set `TDL_DRY_RUN=true` (or `dry_run: true` in YAML) to preview a run without writing anything. Filters are evaluated the same way as a real run. Each matching file is logged as a would-download line with its name, size, source, and destination path. Files that would be skipped are logged with the reason: extension, size, pattern, date, already tracked, or duplicate.
