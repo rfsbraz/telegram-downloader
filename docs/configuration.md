@@ -125,7 +125,7 @@ These are standard Docker environment variables, not prefixed with `TDL_`.
 docker compose run --rm telegram-downloader python3 -m src.main --validate
 ```
 
-It checks the config, the download and session paths, the Telegram login and each source, in that order. Problems are listed by field path, for example `sources[1].url` or `daemon.check_interval`. The exit code is 0 when everything passes and 1 otherwise, so scripts and agents can rely on it. Add `--json` for machine-readable output:
+It checks the config, the download and session paths, the Telegram login and each source, in that order. For a source with a forum topic, it also checks that the topic exists, and reports a missing or deleted topic, a topic lookup error, or a `topic_id` set on a chat that is not a forum against that source, for example `sources[1]`. Problems are listed by field path, for example `sources[1].url` or `daemon.check_interval`. The exit code is 0 when everything passes and 1 otherwise, so scripts and agents can rely on it. Add `--json` for machine-readable output:
 
 ```json
 {
@@ -155,7 +155,7 @@ Running the program with no options starts the downloader as before. Unknown opt
 docker compose run --rm -e TDL_VERBOSITY=normal -e TDL_DAEMON_LOG_LEVEL=INFO telegram-downloader python3 -m src.main --preview --json
 ```
 
-It is the dry run above with a structured report. It reads the Telegram history from the current cursor and applies your filters, so you see what a real run would do. It never starts daemon mode, the metrics server or notifications, and it does not write the log file or the daemon health file, even when the login fails. The container entrypoint skips its ownership fix for this option. Nothing is downloaded, and cursors, history and the pending queue stay untouched. Like the dry run, it needs an existing login. It checks the login before it starts the client and never starts one itself: a session that is not logged in stops with "The session is not logged in" and exit code 1, and no login code is requested.
+It is the dry run above with a structured report. It reads the Telegram history from the current cursor and applies your filters, so you see what a real run would do. It never starts daemon mode, the metrics server or notifications, and it does not write the log file or the daemon health file, even when the login fails. The container entrypoint skips its ownership fix for this option. Nothing is downloaded, and cursors, history and the pending queue stay untouched. It also checks each forum topic, and a source whose topic is missing or deleted, whose topic lookup fails, or whose `topic_id` is set on a chat that is not a forum, is logged against its `sources[N]` position and counted as failed. Like the dry run, it needs an existing login. It checks the login before it starts the client and never starts one itself: a session that is not logged in stops with "The session is not logged in" and exit code 1, and no login code is requested.
 
 `--json` prints the report to stdout and sends the log to stderr. `--report PATH` also writes the report to a file. Without either, you get the usual dry-run log. The exit code is 1 when the preview fails, when a source fails during the scan (the files found are still listed, with `"ok": false`), or when `--report` cannot be written.
 

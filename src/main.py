@@ -30,10 +30,11 @@ from pyrogram import errors as tg_errors
 from src.cli import parse_args
 from src.config import load_config, ConfigError
 from src.config.schema import SourceConfig
-from src.config.source_parser import parse_sources, validate_source_access
+from src.config.source_parser import configured_topic_id, parse_sources, validate_source_access
 from src.preview import build_report
 from src.organization import build_destination_path, is_duplicate, resolve_conflict
 from src.sources.base import BaseSource
+from src.sources.forum_topic import forum_topic_problem
 from src.validate import NOT_LOGGED_IN, run_validate
 from src.media import collect_matching_ids, get_media, is_photo_only, media_filename
 from src.state import CursorStore, DownloadHistory, PendingDownloads
@@ -473,6 +474,28 @@ async def download_batch(
     return stats, failed_ids, deferred_ids
 
 
+async def drop_bad_forum_topics(cfg, log, client, sources_with_filters, preview):
+    """Preview only: drop sources whose forum topic is missing or deleted.
+
+    Each dropped source is logged against its sources[N] position and counted
+    as rejected, so the preview report is not ok.
+    """
+    kept = []
+    for entry in sources_with_filters:
+        source, _, source_config = entry
+        topic_id = configured_topic_id(source_config)
+        problem = None
+        if topic_id is not None:
+            problem = await forum_topic_problem(client, source, topic_id)
+        if problem:
+            index = next(i for i, c in enumerate(cfg.sources) if c is source_config)
+            log.error(f"sources[{index}]: {problem} - skipping this source.")
+            preview["rejected"] = preview.get("rejected", 0) + 1
+            continue
+        kept.append(entry)
+    return kept
+
+
 async def startup_validation(cfg, log, client):
     """
     Startup validation - fail fast on configuration/auth errors.
@@ -551,7 +574,7 @@ async def startup_validation(cfg, log, client):
     return sources_with_filters
 
 
-async def run_check(cfg, log, state_store, client, sources_with_filters, history=None, pending=None, limiter=None, report=None):
+async def run_check(cfg, log, state_store, client, sources_with_filters, history=None, pending=None, limiter=None, report=None, rejected_sources=0):
     """
     Single check iteration - process all configured sources.
 
@@ -568,6 +591,8 @@ async def run_check(cfg, log, state_store, client, sources_with_filters, history
         pending: Optional PendingDownloads queue for resumable downloads
         limiter: Optional shared RateLimiter capping aggregate download speed
         report: Optional list that dry-run appends one entry per file to
+        rejected_sources: Sources dropped before the check, counted in the
+            logged summary only (preview passes its rejected count)
 
     Returns:
         Run summary dict (sources checked, files downloaded/skipped/failed,
@@ -577,7 +602,7 @@ async def run_check(cfg, log, state_store, client, sources_with_filters, history
     try:
         result = await _run_check_body(
             cfg, log, state_store, client, sources_with_filters,
-            history, pending, limiter, run_started, report,
+            history, pending, limiter, run_started, report, rejected_sources,
         )
     except BaseException:
         get_metrics().record_check(
@@ -591,7 +616,7 @@ async def run_check(cfg, log, state_store, client, sources_with_filters, history
 
 async def _run_check_body(
     cfg, log, state_store, client, sources_with_filters, history, pending, limiter, run_started,
-    report=None,
+    report=None, rejected_sources=0,
 ):
     totals = {
         "downloaded": 0,
@@ -845,8 +870,8 @@ async def _run_check_body(
     downloaded_label = "Files that would download:" if dry_run else "Files downloaded:  "
     bytes_label = "Bytes that would transfer:" if dry_run else "Bytes downloaded:  "
     log.info("=" * 18 + " Run Summary " + "=" * 18)
-    log.info(f"Sources checked:    {len(sources_with_filters)}")
-    log.info(f"Sources failed:     {sources_failed}")
+    log.info(f"Sources checked:    {len(sources_with_filters) + rejected_sources}")
+    log.info(f"Sources failed:     {sources_failed + rejected_sources}")
     log.info(f"{downloaded_label} {totals['downloaded']}")
     log.info(f"Files skipped:      {skipped_total}{breakdown}")
     log.info(f"Files failed:       {total_failed}")
@@ -1066,6 +1091,9 @@ async def main(
                 raise
             if preview is not None:
                 preview["rejected"] = max(0, len(cfg.sources) - len(sources_with_filters))
+                sources_with_filters = await drop_bad_forum_topics(
+                    cfg, log, client, sources_with_filters, preview
+                )
 
             # Branch based on daemon mode
             if cfg.daemon.enabled:
@@ -1095,7 +1123,11 @@ async def main(
                 await service.run()
             else:
                 log.info("Running in single-shot mode")
-                check_args = {"report": preview["files"]} if preview is not None else {}
+                check_args = (
+                    {"report": preview["files"], "rejected_sources": preview.get("rejected", 0)}
+                    if preview is not None
+                    else {}
+                )
                 summary = await run_check(cfg, log, state_store, client, sources_with_filters, history, pending, limiter, **check_args)
                 if preview is not None:
                     preview["summary"] = summary

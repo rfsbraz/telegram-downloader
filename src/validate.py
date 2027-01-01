@@ -19,11 +19,13 @@ from src.config import ConfigError, load_config
 from src.config.loader import boolean_env_errors
 from src.config.source_parser import (
     build_filters,
+    configured_topic_id,
     parse_sources,
     validate_source_access,
 )
 from src.config.url_parser import parse_telegram_url
 from src.filters.pattern import regex_error
+from src.sources.forum_topic import forum_topic_problem
 
 NOT_LOGGED_IN = "The session is not logged in. Run the downloader once interactively to log in."
 CHECKS = ("config", "storage", "telegram", "sources")
@@ -184,6 +186,12 @@ async def _check_sources(cfg, client, report: _Report) -> None:
             message = logged[0] if logged else "Source could not be resolved"
             message = re.sub(r"^Source \d+", f"Source {i + 1}", message)
             report.error("sources", f"sources[{i}]", message)
+            continue
+        topic_id = configured_topic_id(source)
+        if topic_id is not None:
+            problem = await forum_topic_problem(client, resolved[0][0], topic_id)
+            if problem:
+                report.error("sources", f"sources[{i}]", problem)
     report.done("sources")
 
 

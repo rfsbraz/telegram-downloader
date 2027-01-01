@@ -280,6 +280,16 @@ async def parse_sources(
     return results
 
 
+def configured_topic_id(source_config: SourceConfig) -> int | None:
+    """The forum topic a source asks for, from its URL or its topic_id."""
+    if source_config.url:
+        try:
+            return parse_telegram_url(source_config.url)[1]
+        except ValueError:
+            return None
+    return source_config.topic_id
+
+
 async def validate_source_access(
     sources_with_filters: list[tuple[BaseSource, CompositeFilter, SourceConfig]],
     client: Client

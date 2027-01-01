@@ -209,3 +209,31 @@ class ForumTopicSource(BaseSource):
             pass
 
         return f"{chat_title} - {topic_title}"
+
+
+async def forum_topic_problem(client: Client, source, topic_id: int) -> str | None:
+    """Why a configured forum topic cannot be used, or None when it exists.
+
+    A deleted or unknown topic comes back from Telegram as a deleted topic
+    instead of an error, so both are checked here.
+    """
+    if not isinstance(source, ForumTopicSource):
+        return f"Topic {topic_id} is set, but this chat is not a forum"
+    try:
+        chat = await client.get_chat(source.chat_id)
+    except Exception:
+        chat = None
+    # A plain supergroup with a topic_id still becomes a ForumTopicSource, so
+    # check the chat itself. Only an explicit False counts: some chats and
+    # test doubles do not carry is_forum.
+    if chat is not None and getattr(chat, "is_forum", None) is False:
+        return f"Topic {topic_id} is set, but this chat is not a forum"
+    try:
+        topic = await client.get_forum_topics_by_id(source.chat_id, topic_id)
+    except Exception as e:
+        return f"Forum topic {topic_id} could not be checked: {e}"
+    if isinstance(topic, list):
+        topic = topic[0] if topic else None
+    if topic is None or getattr(topic, "is_deleted", False):
+        return f"Forum topic {topic_id} does not exist or was deleted"
+    return None
